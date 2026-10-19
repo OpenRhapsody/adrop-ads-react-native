@@ -35,6 +35,8 @@ const metadataFor = (unitId: string, requestId: string) => ({
     profileName: 'Advertiser',
     profileLogo: 'https://example.com/logo.png',
     extra: '{"key":"value"}',
+    extraAssets:
+        '{"m1":{"id":"m1","asset":"https://example.com/asset.png","creative":"<html>m1</html>","type":"display","isVideo":false}}',
     asset: 'https://example.com/asset.png',
     callToAction: 'Install',
     isBackfilled: false,
@@ -93,6 +95,11 @@ describe('AdropNativeAd.loads', () => {
             expect(ad.properties.headline).toMatch(/^Headline /)
             expect(ad.properties.body).toMatch(/^Body /)
             expect(ad.properties.extra?.key).toBe('value')
+            expect(ad.properties.extraAssets?.m1?.asset).toBe(
+                'https://example.com/asset.png'
+            )
+            expect(ad.properties.extraAssets?.m1?.type).toBe('display')
+            expect(ad.properties.extraAssets?.m1?.isVideo).toBe(false)
             expect(ad.properties.profile?.displayName).toBe('Advertiser')
         }
         // The singular onAdReceived must not re-fire on the batch path.

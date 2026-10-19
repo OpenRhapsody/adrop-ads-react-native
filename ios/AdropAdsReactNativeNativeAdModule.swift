@@ -101,7 +101,9 @@ class AdropAdsReactNativeNativeAdModule: RCTEventEmitter, AdropNativeAdDelegate 
             "advertiser": ad.advertiser, "callToAction": ad.callToAction,
             "creative": creative, "creativeId": ad.creativeId,
             "profileName": ad.profile.displayName, "profileLogo": ad.profile.displayLogo,
-            "extra": dictionaryToJSONString(ad.extra) ?? "{}", "asset": ad.asset,
+            "extra": dictionaryToJSONString(ad.extra) ?? "{}",
+            "extraAssets": dictionaryToJSONString(extraAssetsDictionary(ad.extraAssets)) ?? "{}",
+            "asset": ad.asset,
             "txId": ad.txId, "campaignId": ad.campaignId,
             "isBackfilled": ad.isBackfilled,
             "isVideoAd": isVideoAd,
@@ -182,6 +184,27 @@ class AdropAdsReactNativeNativeAdModule: RCTEventEmitter, AdropNativeAdDelegate 
             print("Error serializing dictionary to JSON: \(error)")
             return "{}"
         }
+    }
+
+    /// Passes a JSON string shaped like `extra`: `{ "<id>": { id, asset, creative, cover?, type?, isVideo } }`.
+    private func extraAssetsDictionary(_ assets: [String: AdropNativeAsset]) -> [String: Any] {
+        var result: [String: Any] = [:]
+        for (id, asset) in assets {
+            var item: [String: Any] = [
+                "id": asset.id,
+                "asset": asset.asset,
+                "creative": asset.creative,
+                "isVideo": asset.isVideo
+            ]
+            if let cover = asset.cover {
+                item["cover"] = cover
+            }
+            if let type = asset.type {
+                item["type"] = type
+            }
+            result[id] = item
+        }
+        return result
     }
 
 }

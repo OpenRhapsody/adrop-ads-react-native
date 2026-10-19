@@ -22,6 +22,26 @@ export type AdropNativeProfile = {
     displayLogo: string
 }
 
+/**
+ * One media slot defined on the unit by the publisher (image or video).
+ * Value of `AdropNativeProperties.extraAssets`; the map key equals `id`.
+ * Data only — per-slot rendering and video tracking are up to the publisher.
+ */
+export interface AdropNativeAsset {
+    /** Slot id (default `m1`). */
+    id: string
+    /** Media URL (image or video). */
+    asset: string
+    /** HTML creative for rendering. */
+    creative: string
+    /** Video poster image URL; absent for image slots. */
+    cover?: string
+    /** Creative medium from the server; absent on legacy responses. */
+    type?: 'display' | 'video'
+    /** Whether the slot is a video (server `type` when present, else inferred). */
+    isVideo: boolean
+}
+
 export type AdropNativeProperties = {
     icon?: string
     cover?: string
@@ -36,7 +56,10 @@ export type AdropNativeProperties = {
     advertiser?: string
     callToAction?: string
     profile?: AdropNativeProfile
+    /** Parsed once per ad and shared across reads — treat as read-only. */
     extra?: Record<string, string>
+    /** Media slots defined on the unit (key = slot id, default `m1`). `{}` for single-media creatives (no slots) and backfill. Shared across reads — treat as read-only. */
+    extraAssets?: Record<string, AdropNativeAsset>
     isBackfilled?: boolean
 }
 
@@ -94,6 +117,14 @@ export default class AdropNativeAd {
 
     private _loaded: boolean = false
     private _event?: AdropNativeEvent
+    /**
+     * Parse results keyed by the raw JSON of `extra`/`extraAssets`. Child views read `properties` on every render and
+     * `extraAssets` carries several slot HTML documents, so the same raw string returns the same object without reparsing
+     * (stable reference). `_adoptPreloaded` skips field initializers, so this may start as undefined.
+     */
+    private _parsed?: Partial<
+        Record<'extra' | 'extraAssets', { raw: string; value: unknown }>
+    >
     private _subscription?: EmitterSubscription
     public listener?: AdropNativeAdListener
 
@@ -255,6 +286,15 @@ export default class AdropNativeAd {
         return this._event?.creativeType ?? 'display'
     }
 
+    private _parseOnce<T>(key: 'extra' | 'extraAssets', raw: string): T {
+        const cache = (this._parsed ??= {})
+        const hit = cache[key]
+        if (hit && hit.raw === raw) return hit.value as T
+        const value = JSON.parse(raw) as T
+        cache[key] = { raw, value }
+        return value
+    }
+
     public get properties(): AdropNativeProperties {
         if (!this._event) return {} as AdropNativeProperties
 
@@ -270,10 +310,14 @@ export default class AdropNativeAd {
             advertiser: this._event?.advertiser,
             callToAction: this._event?.callToAction,
             creative: this._event?.creative,
-            extra: JSON.parse((this._event?.extra as any) ?? '{}') as Record<
-                string,
-                string
-            >,
+            extra: this._parseOnce<Record<string, string>>(
+                'extra',
+                (this._event?.extra as any) ?? '{}'
+            ),
+            extraAssets: this._parseOnce<Record<string, AdropNativeAsset>>(
+                'extraAssets',
+                (this._event?.extraAssets as any) ?? '{}'
+            ),
             profile: {
                 displayName: (this._event as any).profileName ?? '',
                 displayLogo: (this._event as any).profileLogo ?? '',

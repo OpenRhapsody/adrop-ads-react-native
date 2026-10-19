@@ -151,6 +151,7 @@ class AdropNativeAdModule(private val reactContext: ReactApplicationContext) :
             putString("profileName", ad.profile.displayName)
             putString("profileLogo", ad.profile.displayLogo)
             putString("extra", ad.extra.toString())
+            putString("extraAssets", extraAssetsJson(ad))
             putString("asset", ad.asset)
             putBoolean("isBackfilled", ad.isBackfilled)
             putBoolean("isVideoAd", isVideoAd)
@@ -159,7 +160,21 @@ class AdropNativeAdModule(private val reactContext: ReactApplicationContext) :
         }
     }
 
-
+    /** Passes a JSON string shaped like `extra`: `{ "<id>": { id, asset, creative, cover?, type?, isVideo } }` (server order preserved). */
+    private fun extraAssetsJson(ad: AdropNativeAd): String {
+        val json = JSONObject()
+        ad.extraAssets.forEach { (id, asset) ->
+            json.put(id, JSONObject().apply {
+                put("id", asset.id)
+                put("asset", asset.asset)
+                put("creative", asset.creative)
+                asset.cover?.let { put("cover", it) }
+                asset.type?.let { put("type", it) }
+                put("isVideo", asset.isVideo)
+            })
+        }
+        return json.toString()
+    }
 
     private fun sendEvent(
         ad: AdropNativeAd,

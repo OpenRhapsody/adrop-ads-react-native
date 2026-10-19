@@ -19,6 +19,7 @@ import type { AdropPopupAdColors } from './AdropPopupAd'
 import type {
     AdropNativeAdListener,
     AdropNativeAdLoadsOptions,
+    AdropNativeAsset,
 } from './AdropNativeAd'
 import type { AdropAdValue, AdropAdValuePrecision } from './AdropAdValue'
 
@@ -51,6 +52,7 @@ export type {
     AdropPopupAdColors,
     AdropNativeAdListener,
     AdropNativeAdLoadsOptions,
+    AdropNativeAsset,
 }
 export type { AdropAdValue, AdropAdValuePrecision }
 export type { ServerSideVerificationOptions } from './AdropRewardedAd'

@@ -156,6 +156,104 @@ describe('AdropNativeAdTest', () => {
         expect(props.extra).toEqual({ foo: 'bar', num: '42' })
     })
 
+    test('properties.extraAssets parses JSON string into slots', () => {
+        sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
+            extraAssets: JSON.stringify({
+                m1: {
+                    id: 'm1',
+                    asset: 'https://example.com/m1.png',
+                    creative: '<html>m1</html>',
+                    type: 'display',
+                    isVideo: false,
+                },
+                m2: {
+                    id: 'm2',
+                    asset: 'https://example.com/m2.mp4',
+                    creative: '<html>m2</html>',
+                    cover: 'https://example.com/m2.jpg',
+                    type: 'video',
+                    isVideo: true,
+                },
+            }),
+        })
+
+        const assets = nativeAd.properties.extraAssets
+        expect(Object.keys(assets ?? {}).sort()).toEqual(['m1', 'm2'])
+        expect(assets?.m1).toEqual({
+            id: 'm1',
+            asset: 'https://example.com/m1.png',
+            creative: '<html>m1</html>',
+            type: 'display',
+            isVideo: false,
+        })
+        expect(assets?.m1?.cover).toBeUndefined()
+        expect(assets?.m2?.cover).toBe('https://example.com/m2.jpg')
+        expect(assets?.m2?.isVideo).toBe(true)
+        expect(assets?.m2?.type).toBe('video')
+    })
+
+    test('properties.extraAssets defaults to {} when absent', () => {
+        sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
+            extra: '{"foo":"bar"}',
+        })
+
+        expect(nativeAd.properties.extraAssets).toEqual({})
+    })
+
+    test('properties.extraAssets keeps type undefined on legacy payloads', () => {
+        sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
+            extraAssets: JSON.stringify({
+                m1: {
+                    id: 'm1',
+                    asset: 'https://example.com/m1.mp4',
+                    creative: '<html>m1</html>',
+                    isVideo: true,
+                },
+            }),
+        })
+
+        const slot = nativeAd.properties.extraAssets?.m1
+        expect(slot?.type).toBeUndefined()
+        expect(slot?.isVideo).toBe(true)
+    })
+
+    test('properties reuses parsed extraAssets/extra while the raw JSON is unchanged', () => {
+        const raw = JSON.stringify({
+            m1: {
+                id: 'm1',
+                asset: 'https://example.com/m1.png',
+                creative: '<html>m1</html>',
+                isVideo: false,
+            },
+        })
+        sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
+            extraAssets: raw,
+            extra: '{"foo":"bar"}',
+        })
+
+        const first = nativeAd.properties
+        const second = nativeAd.properties
+        expect(second.extraAssets).toBe(first.extraAssets)
+        expect(second.extra).toBe(first.extra)
+
+        // A new ad (different raw JSON) is parsed again
+        sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
+            extraAssets: JSON.stringify({
+                m2: {
+                    id: 'm2',
+                    asset: 'https://example.com/m2.png',
+                    creative: '<html>m2</html>',
+                    isVideo: false,
+                },
+            }),
+            extra: '{"foo":"baz"}',
+        })
+        const third = nativeAd.properties
+        expect(third.extraAssets).not.toBe(first.extraAssets)
+        expect(Object.keys(third.extraAssets ?? {})).toEqual(['m2'])
+        expect(third.extra).toEqual({ foo: 'baz' })
+    })
+
     test('properties.profile maps profileName and profileLogo', () => {
         sendEvent(AdropMethod.didReceiveAd, 'test_request_id', {
             profileName: 'MyProfile',
