@@ -13,6 +13,7 @@ import com.facebook.react.modules.core.RCTNativeAppEventEmitter
 import io.adrop.ads.banner.AdropBanner
 import io.adrop.ads.banner.AdropBannerListener
 import io.adrop.ads.model.AdropErrorCode
+import io.adrop.ads.model.CreativeSize
 import io.adrop.banner.AdropPreloadedBannerStore
 import io.adrop.bridge.AdropChannel
 import io.adrop.bridge.AdropMethod
@@ -34,7 +35,7 @@ class AdropBannerModule(private val reactContext: ReactApplicationContext) :
     override fun getName(): String = NAME
 
     @ReactMethod
-    fun loads(unitId: String, requestIds: ReadableArray, useCustomClick: Boolean, promise: Promise) {
+    fun loads(unitId: String, requestIds: ReadableArray, useCustomClick: Boolean, contextId: String, promise: Promise) {
         val ids = (0 until requestIds.size()).mapNotNull { requestIds.getString(it) }
 
         // Per-call listener: captures this call's promise + ids so concurrent
@@ -80,7 +81,7 @@ class AdropBannerModule(private val reactContext: ReactApplicationContext) :
 
         // Enter on the main thread, like every other bridge method.
         handler.post {
-            AdropBanner.loads(reactContext, unitId, null, batchListener)
+            AdropBanner.loads(reactContext, unitId, contextId, batchListener)
         }
     }
 
@@ -88,6 +89,51 @@ class AdropBannerModule(private val reactContext: ReactApplicationContext) :
     fun destroy(requestId: String) {
         handler.post {
             AdropPreloadedBannerStore.banners.remove(requestId)?.destroy()
+        }
+    }
+
+    /**
+     * Backfill preload backing `AdropBanner.preload()` (JS). Unrelated to the
+     * batch path above: nothing is registered, only the pool is filled.
+     *
+     * The core calls exactly one of the two preload callbacks per call, always
+     * asynchronously on the main thread, so each maps 1:1 to the promise.
+     * JS `preload()` does not take a `contextId` (the core only echoes it back), so the
+     * core default is used. A 0x0 size means "not set" (core default 320x50).
+     */
+    @ReactMethod
+    fun preload(unitId: String, width: Double, height: Double, promise: Promise) {
+        val adSize = if (width > 0 && height > 0) CreativeSize(width, height) else null
+
+        val preloadListener = object : AdropBannerListener {
+            override fun onAdPreloadReceived(unitId: String, contextId: String?) {
+                promise.resolve(null)
+            }
+
+            override fun onAdPreloadFailedToReceive(unitId: String, contextId: String?, errorCode: AdropErrorCode) {
+                promise.reject(errorCode.name, "AdropBanner.preload failed")
+            }
+
+            // Required by the interface; a preload never fires per-banner callbacks.
+            override fun onAdReceived(banner: AdropBanner) {}
+            override fun onAdClicked(banner: AdropBanner) {}
+            override fun onAdFailedToReceive(banner: AdropBanner, errorCode: AdropErrorCode) {}
+        }
+
+        // Enter on the main thread, like every other bridge method.
+        handler.post {
+            // Pass the Activity when there is one: some mediation adapters fail to
+            // load banners without an Activity context, and the pool drops entries
+            // made with an Activity once it is destroyed. Falls back to the
+            // application context (e.g. called before the Activity is attached).
+            val context = reactApplicationContext.currentActivity
+                ?.takeUnless { it.isFinishing || it.isDestroyed } ?: reactContext
+            AdropBanner.preload(
+                context = context,
+                unitId = unitId,
+                adSize = adSize,
+                listener = preloadListener
+            )
         }
     }
 

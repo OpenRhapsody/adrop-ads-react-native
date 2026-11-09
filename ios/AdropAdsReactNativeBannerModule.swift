@@ -20,11 +20,12 @@ class AdropAdsReactNativeBannerModule: RCTEventEmitter, AdropBannerDelegate {
     /// and the JS Promise never settles.
     private var pendingLoadsDelegates: [String: RNBannerLoadsDelegate] = [:]
 
-    @objc(loads:requestIds:useCustomClick:resolver:rejecter:)
+    @objc(loads:requestIds:useCustomClick:contextId:resolver:rejecter:)
     func loads(
         _ unitId: String,
         _ requestIds: [String],
         _ useCustomClick: Bool,
+        _ contextId: String,
         _ resolve: @escaping RCTPromiseResolveBlock,
         _ reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -55,12 +56,44 @@ class AdropAdsReactNativeBannerModule: RCTEventEmitter, AdropBannerDelegate {
                 reject(AdropErrorCodeToString(code: errorCode), "AdropBanner.loads failed", nil)
             })
         pendingLoadsDelegates[batchKey] = delegate
-        AdropBanner.loads(unitId: unitId, delegate: delegate)
+        AdropBanner.loads(unitId: unitId, contextId: contextId, delegate: delegate)
     }
 
     @objc(destroy:)
     func destroy(_ requestId: String) {
         AdropPreloadedBannerStore.instance.banners.removeValue(forKey: requestId)?.destroy()
+    }
+
+    /// Per-call preload delegates, held strongly until the terminal callback.
+    /// REQUIRED: the core holds the preload delegate weakly — without this map
+    /// the delegate deallocates and the JS Promise never settles. Removing the
+    /// entry is also the exactly-once latch for the promise.
+    private var pendingPreloadDelegates: [String: RNBannerPreloadDelegate] = [:]
+
+    /// Backfill preload backing `AdropBanner.preload()` (JS). Unrelated to the
+    /// batch path above: nothing is registered, only the pool is filled.
+    /// JS `preload()` does not take a `contextId` (the core only echoes it back), so the
+    /// core default is used. A 0x0 size means "not set" (core default 320x50).
+    @objc(preload:width:height:resolver:rejecter:)
+    func preload(
+        _ unitId: String,
+        _ width: Double,
+        _ height: Double,
+        _ resolve: @escaping RCTPromiseResolveBlock,
+        _ reject: @escaping RCTPromiseRejectBlock
+    ) {
+        let key = UUID().uuidString
+        let delegate = RNBannerPreloadDelegate(onSettled: { [weak self] errorCode in
+            guard self?.pendingPreloadDelegates.removeValue(forKey: key) != nil else { return }
+            if let errorCode = errorCode {
+                reject(AdropErrorCodeToString(code: errorCode), "AdropBanner.preload failed", nil)
+            } else {
+                resolve(nil)
+            }
+        })
+        pendingPreloadDelegates[key] = delegate
+        let adSize = width > 0 && height > 0 ? CGSize(width: width, height: height) : .zero
+        AdropBanner.preload(unitId: unitId, adSize: adSize, delegate: delegate)
     }
 
     /// Dev reload keeps the process (and this registry) alive while every JS
@@ -170,6 +203,30 @@ private class RNBannerLoadsDelegate: NSObject, AdropBannerDelegate {
 
     // Required by the protocol; singular callbacks can only fire between
     // auto-attach and the delegate swap — nothing is mounted yet, drop them.
+    func onAdReceived(_ banner: AdropBanner) {}
+    func onAdFailedToReceive(_ banner: AdropBanner, _ errorCode: AdropErrorCode) {}
+}
+
+/// Per-call delegate for `AdropBanner.preload`. `onSettled(nil)` on success,
+/// `onSettled(code)` on failure or skip. The module keeps a strong reference
+/// until the terminal callback (the core holds the delegate weakly).
+private class RNBannerPreloadDelegate: NSObject, AdropBannerDelegate {
+    private let onSettled: (AdropErrorCode?) -> Void
+
+    init(onSettled: @escaping (AdropErrorCode?) -> Void) {
+        self.onSettled = onSettled
+        super.init()
+    }
+
+    func onAdPreloadReceived(_ unitId: String, _ contextId: String) {
+        onSettled(nil)
+    }
+
+    func onAdPreloadFailedToReceive(_ unitId: String, _ contextId: String, _ errorCode: AdropErrorCode) {
+        onSettled(errorCode)
+    }
+
+    // Required by the protocol; a preload never fires per-banner callbacks.
     func onAdReceived(_ banner: AdropBanner) {}
     func onAdFailedToReceive(_ banner: AdropBanner, _ errorCode: AdropErrorCode) {}
 }

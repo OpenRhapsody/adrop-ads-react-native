@@ -44,6 +44,8 @@ export type AdropPreloadedBannerListener = {
 
 export type AdropBannerLoadsOptions = {
     unitId: string
+    /** Optional context ID sent with the batch request for contextual targeting. */
+    contextId?: string
     useCustomClick?: boolean
     listener?: AdropPreloadedBannerListener
 }
@@ -126,7 +128,8 @@ export const loadsBanners = async (
     const response = await module.loads(
         options.unitId,
         requestIds,
-        options.useCustomClick ?? false
+        options.useCustomClick ?? false,
+        options.contextId ?? ''
     )
     ensureSubscribed()
 

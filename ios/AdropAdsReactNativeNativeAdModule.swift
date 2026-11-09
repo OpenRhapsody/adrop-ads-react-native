@@ -7,14 +7,14 @@ class AdropAdsReactNativeNativeAdModule: RCTEventEmitter, AdropNativeAdDelegate 
 
     override var methodQueue: DispatchQueue! { DispatchQueue.main }
 
-    @objc(create:requestId:useCustomClick:preferredAdChoicesPosition:)
-    func create(_ unitId: String, _ requestId: String, _ useCustomClick: Bool = false, _ preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
-        AdropAdsNativeAdManager.instance.create(unitId, requestId, delegate: self, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
+    @objc(create:requestId:useCustomClick:preferredAdChoicesPosition:contextId:)
+    func create(_ unitId: String, _ requestId: String, _ useCustomClick: Bool = false, _ preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue, _ contextId: String = "") {
+        AdropAdsNativeAdManager.instance.create(unitId, requestId, contextId: contextId, delegate: self, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
     }
 
-    @objc(load:requestId:useCustomClick:preferredAdChoicesPosition:)
-    func load(_ unitId: String, _ requestId: String, _ useCustomClick: Bool = false, _ preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
-        AdropAdsNativeAdManager.instance.load(unitId, requestId, delegate: self, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
+    @objc(load:requestId:useCustomClick:preferredAdChoicesPosition:contextId:)
+    func load(_ unitId: String, _ requestId: String, _ useCustomClick: Bool = false, _ preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue, _ contextId: String = "") {
+        AdropAdsNativeAdManager.instance.load(unitId, requestId, contextId: contextId, delegate: self, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
     }
 
     @objc(destroy:)
@@ -33,11 +33,12 @@ class AdropAdsReactNativeNativeAdModule: RCTEventEmitter, AdropNativeAdDelegate 
     /// per-call delegate handles only the terminal batch callbacks; each ad's
     /// delegate is then swapped to this module so per-instance events route
     /// exactly like the singular path.
-    @objc(loads:requestIds:useCustomClick:resolver:rejecter:)
+    @objc(loads:requestIds:useCustomClick:contextId:resolver:rejecter:)
     func loads(
         _ unitId: String,
         _ requestIds: [String],
         _ useCustomClick: Bool,
+        _ contextId: String,
         _ resolve: @escaping RCTPromiseResolveBlock,
         _ reject: @escaping RCTPromiseRejectBlock
     ) {
@@ -65,7 +66,40 @@ class AdropAdsReactNativeNativeAdModule: RCTEventEmitter, AdropNativeAdDelegate 
                 reject(AdropErrorCodeToString(code: errorCode), "AdropNativeAd.loads failed", nil)
             })
         pendingLoadsDelegates[batchKey] = delegate
-        AdropNativeAd.loads(unitId: unitId, delegate: delegate)
+        AdropNativeAd.loads(unitId: unitId, contextId: contextId, delegate: delegate)
+    }
+
+    /// Per-call preload delegates, held strongly until the terminal callback.
+    /// REQUIRED: the core holds the preload delegate weakly — without this map
+    /// the delegate deallocates and the JS Promise never settles. Removing the
+    /// entry is also the exactly-once latch for the promise.
+    private var pendingPreloadDelegates: [String: RNNativeAdPreloadDelegate] = [:]
+
+    /// Backfill preload backing `AdropNativeAd.preload()` (JS). Unrelated to
+    /// the batch path above: no instance is created, only the pool is filled.
+    /// JS `preload()` does not take a `contextId` (the core only echoes it back), so the
+    /// core default is used.
+    @objc(preload:preferredAdChoicesPosition:resolver:rejecter:)
+    func preload(
+        _ unitId: String,
+        _ preferredAdChoicesPosition: Int,
+        _ resolve: @escaping RCTPromiseResolveBlock,
+        _ reject: @escaping RCTPromiseRejectBlock
+    ) {
+        let key = UUID().uuidString
+        let delegate = RNNativeAdPreloadDelegate(onSettled: { [weak self] errorCode in
+            guard self?.pendingPreloadDelegates.removeValue(forKey: key) != nil else { return }
+            if let errorCode = errorCode {
+                reject(AdropErrorCodeToString(code: errorCode), "AdropNativeAd.preload failed", nil)
+            } else {
+                resolve(nil)
+            }
+        })
+        pendingPreloadDelegates[key] = delegate
+        AdropNativeAd.preload(
+            unitId: unitId,
+            preferredAdChoicesPosition: AdropAdChoicesPosition(rawValue: preferredAdChoicesPosition) ?? .topRight,
+            delegate: delegate)
     }
 
     /// Dev reload keeps the process-level registry alive while every JS
@@ -235,6 +269,31 @@ private class RNNativeAdLoadsDelegate: NSObject, AdropNativeAdDelegate {
 
     // Required by the protocol; singular callbacks can only fire between
     // auto-attach and the delegate swap — nothing is mounted yet, drop them.
+    func onAdReceived(_ ad: AdropNativeAd) {}
+    func onAdFailedToReceive(_ ad: AdropNativeAd, _ errorCode: AdropErrorCode) {}
+}
+
+/// Per-call delegate for `AdropNativeAd.preload`. `onSettled(nil)` on success,
+/// `onSettled(code)` on failure or skip. The module keeps a strong reference
+/// until the terminal callback (the core holds the delegate weakly). Separate
+/// from the banner preload delegate for the same selector-clash reason as above.
+private class RNNativeAdPreloadDelegate: NSObject, AdropNativeAdDelegate {
+    private let onSettled: (AdropErrorCode?) -> Void
+
+    init(onSettled: @escaping (AdropErrorCode?) -> Void) {
+        self.onSettled = onSettled
+        super.init()
+    }
+
+    func onAdPreloadReceived(_ unitId: String, _ contextId: String) {
+        onSettled(nil)
+    }
+
+    func onAdPreloadFailedToReceive(_ unitId: String, _ contextId: String, _ errorCode: AdropErrorCode) {
+        onSettled(errorCode)
+    }
+
+    // Required by the protocol; a preload never fires per-ad callbacks.
     func onAdReceived(_ ad: AdropNativeAd) {}
     func onAdFailedToReceive(_ ad: AdropNativeAd, _ errorCode: AdropErrorCode) {}
 }

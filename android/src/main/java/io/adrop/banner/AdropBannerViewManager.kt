@@ -7,7 +7,9 @@ import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.modules.core.RCTNativeAppEventEmitter
 import com.facebook.react.bridge.WritableNativeMap
+import com.facebook.react.uimanager.ReactStylesDiffMap
 import com.facebook.react.uimanager.SimpleViewManager
+import com.facebook.react.uimanager.StateWrapper
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
 import io.adrop.ads.banner.AdropBanner
@@ -28,8 +30,29 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
 
     override fun getName(): String = "AdropBannerView"
 
+    /**
+     * contextId of the view being created, read from its initial props. The core
+     * AdropBanner accepts contextId only through its constructor, so it must be
+     * known before [createViewInstance] builds the banner — prop setters run after.
+     */
+    private var creatingContextId = ""
+
+    override fun createViewInstance(
+        reactTag: Int,
+        reactContext: ThemedReactContext,
+        initialProps: ReactStylesDiffMap?,
+        stateWrapper: StateWrapper?
+    ): AdropBanner {
+        creatingContextId = initialProps?.getString(CONTEXT_ID) ?: ""
+        try {
+            return super.createViewInstance(reactTag, reactContext, initialProps, stateWrapper)
+        } finally {
+            creatingContextId = ""
+        }
+    }
+
     override fun createViewInstance(context: ThemedReactContext): AdropBanner {
-        val banner = AdropBanner(context, null)
+        val banner = AdropBanner(context, "", creatingContextId)
         banner.listener = this
             banner.paidEventListener = AdropPaidEventListener(::onBannerPaidEvent)
         return banner
@@ -64,6 +87,10 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
         tagByUnitId[unitId] = banner.id
         sendEvent(banner, AdropMethod.DID_CREATED_AD_BANNER)
     }
+
+    /** Consumed at creation (see [creatingContextId]); declared so the prop reaches native. */
+    @ReactProp(name = CONTEXT_ID)
+    fun setContextId(banner: AdropBanner, contextId: String?) {}
 
     @ReactProp(name = "useCustomClick", defaultBoolean = false)
     fun setUseCustomClick(banner: AdropBanner, useCustomClick: Boolean) {
@@ -198,5 +225,6 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
         private const val LOAD = "load"
         private const val PLAY = "play"
         private const val PAUSE = "pause"
+        private const val CONTEXT_ID = "contextId"
     }
 }

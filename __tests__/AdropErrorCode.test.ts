@@ -1,7 +1,7 @@
 import { AdropErrorCode } from '../src'
 
 describe('AdropErrorCode', () => {
-    test('all 14 error codes exist', () => {
+    test('all 15 error codes exist', () => {
         const codes = [
             'network',
             'internal',
@@ -17,6 +17,7 @@ describe('AdropErrorCode', () => {
             'adHideForToday',
             'adLandscapeUnsupported',
             'backfillNoFill',
+            'preloadSkipped',
         ]
 
         codes.forEach((code) => {
@@ -24,6 +25,11 @@ describe('AdropErrorCode', () => {
                 AdropErrorCode[code as keyof typeof AdropErrorCode]
             ).toBeDefined()
         })
+        // Exact set (plus the `undefined` fallback): a code added to the enum
+        // without updating this list fails here instead of passing silently.
+        expect(Object.keys(AdropErrorCode).sort()).toEqual(
+            [...codes, 'undefined'].sort()
+        )
     })
 
     test('error code string values match', () => {
@@ -50,6 +56,9 @@ describe('AdropErrorCode', () => {
         )
         expect(AdropErrorCode.backfillNoFill).toBe(
             'ERROR_CODE_AD_BACKFILL_NO_FILL'
+        )
+        expect(AdropErrorCode.preloadSkipped).toBe(
+            'ERROR_CODE_AD_PRELOAD_SKIPPED'
         )
     })
 })

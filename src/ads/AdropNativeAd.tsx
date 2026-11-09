@@ -81,8 +81,20 @@ interface AdropNativeEvent extends AdropNativeProperties {
 
 export type AdropNativeAdLoadsOptions = {
     unitId: string
+    /** Optional context ID sent with the batch request for contextual targeting. */
+    contextId?: string
     useCustomClick?: boolean
     listener?: AdropNativeAdListener
+}
+
+export type AdropNativeAdPreloadOptions = {
+    unitId: string
+    /**
+     * Must equal the `preferredAdChoicesPosition` of the `AdropNativeAd` that
+     * will consume it — the position is fixed into the loaded AdMob ad, so the
+     * pool is keyed by it. Default `topRight` (same as the constructor).
+     */
+    preferredAdChoicesPosition?: AdropAdChoicesPosition
 }
 
 export interface AdropNativeAdListener {
@@ -98,6 +110,7 @@ export interface AdropNativeAdListener {
 export default class AdropNativeAd {
     private readonly _unitId: string
     private readonly _requestId: string = ''
+    private readonly _contextId: string = ''
 
     /**
      * Enables custom click handling for the native ad.
@@ -128,13 +141,21 @@ export default class AdropNativeAd {
     private _subscription?: EmitterSubscription
     public listener?: AdropNativeAdListener
 
+    /**
+     * @param contextId Optional context ID sent with the ad request for
+     * contextual targeting.
+     */
     constructor(
         unitId: string,
         useCustomClick: boolean = false,
-        preferredAdChoicesPosition: AdropAdChoicesPosition = AdropAdChoicesPosition.topRight
+        preferredAdChoicesPosition: AdropAdChoicesPosition = AdropAdChoicesPosition.topRight,
+        contextId: string = ''
     ) {
         this._unitId = unitId
         this._requestId = nanoid()
+        // `null` from plain JS would reach the native modules as a null String
+        // (a non-null parameter on Android); the default only covers `undefined`.
+        this._contextId = contextId ?? ''
         this._useCustomClick = useCustomClick
         this._preferredAdChoicesPosition = preferredAdChoicesPosition
 
@@ -142,7 +163,8 @@ export default class AdropNativeAd {
             this._unitId,
             this._requestId,
             this._useCustomClick,
-            this._preferredAdChoicesPosition
+            this._preferredAdChoicesPosition,
+            this._contextId
         )
         this._subscription = new NativeEventEmitter(
             this.eventEmitter()
@@ -184,7 +206,8 @@ export default class AdropNativeAd {
         const response = await nativeModule.loads(
             options.unitId,
             requestIds,
-            options.useCustomClick ?? false
+            options.useCustomClick ?? false,
+            options.contextId ?? ''
         )
 
         const filled: string[] = response?.requestIds ?? []
@@ -195,8 +218,51 @@ export default class AdropNativeAd {
                 requestId,
                 ads[index] ?? {},
                 options.useCustomClick ?? false,
+                options.contextId ?? '',
                 options.listener
             )
+        )
+    }
+
+    /**
+     * Preloads a **backfill (AdMob)** native ad into an in-memory pool so that
+     * a later `load()` of the same `unitId` **and the same
+     * `preferredAdChoicesPosition`** that falls back to backfill uses it
+     * without the AdMob round-trip. Direct ads are never preloaded: `load()`
+     * still asks the Adrop server first. Unrelated to `loads()` (batch direct
+     * ads); no instance is created — call `load()` on your own instance.
+     *
+     * - Resolves when the preload finished (an already-waiting `load()` may
+     *   have consumed it). Re-calling for the same slot is not a refresh: a
+     *   filled slot resolves again, an in-flight one is joined — unless
+     *   consent changed since, which replaces it with a new request. One ad
+     *   per slot, at most 5 slots per format, entries expire after 30 minutes.
+     * - Rejects with `{ code: AdropErrorCode name, message }`.
+     *   `AdropErrorCode.preloadSkipped` is the **normal** result while the app
+     *   may serve direct ads (no AdMob request was made) — call `preload`
+     *   again right before the next screen. `adNoFill`: backfill module or
+     *   mapping missing (retry later, not in a loop — it never changes without
+     *   the backfill module); `backfillNoFill`: AdMob had no fill; `internal`:
+     *   the request was dropped (e.g. the Android Activity was destroyed while
+     *   loading). Outside the target countries Android rejects with
+     *   `initialize`, iOS with `adNoFill`.
+     * - Always handle the rejection (`.catch` / try-catch); a fire-and-forget
+     *   call surfaces an unhandled promise rejection on skip.
+     */
+    public static async preload(
+        options: AdropNativeAdPreloadOptions
+    ): Promise<void> {
+        const nativeModule = NativeModules[AdType.adropNativeAd]
+        if (!nativeModule) {
+            return Promise.reject({
+                code: AdropErrorCode.initialize,
+                message: 'AdropNativeAd native module unavailable',
+            })
+        }
+        await nativeModule.preload(
+            options.unitId,
+            options.preferredAdChoicesPosition ??
+                AdropAdChoicesPosition.topRight
         )
     }
 
@@ -212,6 +278,7 @@ export default class AdropNativeAd {
         requestId: string,
         event: AdropNativeEvent,
         useCustomClick: boolean,
+        contextId: string,
         listener?: AdropNativeAdListener
     ): AdropNativeAd {
         const ad = Object.create(AdropNativeAd.prototype) as AdropNativeAd
@@ -220,6 +287,7 @@ export default class AdropNativeAd {
         const mutable = ad as any
         mutable._unitId = unitId
         mutable._requestId = requestId
+        mutable._contextId = contextId
         mutable._useCustomClick = useCustomClick
         mutable._preferredAdChoicesPosition = AdropAdChoicesPosition.topRight
         mutable._loaded = true
@@ -241,6 +309,10 @@ export default class AdropNativeAd {
 
     public get unitId() {
         return this._unitId
+    }
+
+    public get contextId(): string {
+        return this._contextId
     }
 
     /**
@@ -344,7 +416,8 @@ export default class AdropNativeAd {
             this._unitId,
             this._requestId,
             this._useCustomClick,
-            this._preferredAdChoicesPosition
+            this._preferredAdChoicesPosition,
+            this._contextId
         )
     }
 

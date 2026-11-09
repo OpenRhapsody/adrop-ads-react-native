@@ -35,13 +35,13 @@ class AdropNativeAdModule(private val reactContext: ReactApplicationContext) :
     override fun getName(): String = NAME
 
     @ReactMethod
-    fun create(unitId: String, requestId: String, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value) {
-        AdropNativeAdManager.create(reactContext, unitId, requestId, this, useCustomClick, preferredAdChoicesPosition, AdropPaidEventListener(::onNativePaidEvent))
+    fun create(unitId: String, requestId: String, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, contextId: String = "") {
+        AdropNativeAdManager.create(reactContext, unitId, requestId, contextId, this, useCustomClick, preferredAdChoicesPosition, AdropPaidEventListener(::onNativePaidEvent))
     }
 
     @ReactMethod
-    fun load(unitId: String, requestId: String, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value) {
-        AdropNativeAdManager.load(reactContext, unitId, requestId, this, useCustomClick, preferredAdChoicesPosition, AdropPaidEventListener(::onNativePaidEvent))
+    fun load(unitId: String, requestId: String, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, contextId: String = "") {
+        AdropNativeAdManager.load(reactContext, unitId, requestId, contextId, this, useCustomClick, preferredAdChoicesPosition, AdropPaidEventListener(::onNativePaidEvent))
     }
 
     @ReactMethod
@@ -57,7 +57,7 @@ class AdropNativeAdModule(private val reactContext: ReactApplicationContext) :
      * exactly like the singular path.
      */
     @ReactMethod
-    fun loads(unitId: String, requestIds: ReadableArray, useCustomClick: Boolean, promise: Promise) {
+    fun loads(unitId: String, requestIds: ReadableArray, useCustomClick: Boolean, contextId: String, promise: Promise) {
         val ids = (0 until requestIds.size()).mapNotNull { requestIds.getString(it) }
 
         val batchListener = object : AdropNativeAdListener {
@@ -97,7 +97,50 @@ class AdropNativeAdModule(private val reactContext: ReactApplicationContext) :
 
         // Enter on the main thread, like every other bridge method.
         AdropNativeAdManager.handler.post {
-            AdropNativeAd.loads(reactContext, unitId, null, batchListener)
+            AdropNativeAd.loads(reactContext, unitId, contextId, batchListener)
+        }
+    }
+
+    /**
+     * Backfill preload backing `AdropNativeAd.preload()` (JS). Unrelated to the
+     * batch path above: no instance is created, only the pool is filled.
+     *
+     * The core calls exactly one of the two preload callbacks per call, always
+     * asynchronously on the main thread, so each maps 1:1 to the promise.
+     * JS `preload()` does not take a `contextId` (the core only echoes it back), so the
+     * core default is used.
+     */
+    @ReactMethod
+    fun preload(unitId: String, preferredAdChoicesPosition: Int, promise: Promise) {
+        val preloadListener = object : AdropNativeAdListener {
+            override fun onAdPreloadReceived(unitId: String, contextId: String?) {
+                promise.resolve(null)
+            }
+
+            override fun onAdPreloadFailedToReceive(unitId: String, contextId: String?, errorCode: AdropErrorCode) {
+                promise.reject(errorCode.name, "AdropNativeAd.preload failed")
+            }
+
+            // Required by the interface; a preload never fires per-ad callbacks.
+            override fun onAdReceived(ad: AdropNativeAd) {}
+            override fun onAdClicked(ad: AdropNativeAd) {}
+            override fun onAdFailedToReceive(ad: AdropNativeAd, errorCode: AdropErrorCode) {}
+        }
+
+        // Enter on the main thread, like every other bridge method.
+        AdropNativeAdManager.handler.post {
+            // Pass the Activity when there is one: some mediation adapters fail to
+            // load without an Activity context, and the pool drops entries made
+            // with an Activity once it is destroyed. Falls back to the
+            // application context (e.g. called before the Activity is attached).
+            val context = reactApplicationContext.currentActivity
+                ?.takeUnless { it.isFinishing || it.isDestroyed } ?: reactContext
+            AdropNativeAd.preload(
+                context = context,
+                unitId = unitId,
+                preferredAdChoicesPosition = AdropNativeAdManager.toAdChoicesPosition(preferredAdChoicesPosition),
+                listener = preloadListener
+            )
         }
     }
 

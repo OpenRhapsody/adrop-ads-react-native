@@ -59,12 +59,30 @@ describe('AdropNativeAd.loads', () => {
         const ads = await AdropNativeAd.loads({ unitId, useCustomClick: true })
         expect(ads).toEqual([])
 
-        const [sentUnitId, sentIds, sentUseCustomClick] = mockLoads.mock
-            .calls[0] as [string, string[], boolean]
+        const [sentUnitId, sentIds, sentUseCustomClick, sentContextId] =
+            mockLoads.mock.calls[0] as [string, string[], boolean, string]
         expect(sentUnitId).toBe(unitId)
         expect(sentIds).toHaveLength(5)
         expect(new Set(sentIds).size).toBe(5)
         expect(sentUseCustomClick).toBe(true)
+        expect(sentContextId).toBe('')
+    })
+
+    test('forwards contextId and keeps it on returned instances', async () => {
+        mockLoads.mockImplementation(
+            async (_unitId: string, requestIds: string[]) => ({
+                requestIds: requestIds.slice(0, 1),
+                ads: [metadataFor(unitId, requestIds[0]!)],
+            })
+        )
+
+        const ads = await AdropNativeAd.loads({
+            unitId,
+            contextId: 'ctx-sports',
+        })
+        expect(mockLoads.mock.calls[0]?.[3]).toBe('ctx-sports')
+        expect(ads[0]?.contextId).toBe('ctx-sports')
+        ads.forEach((ad) => ad.destroy())
     })
 
     test('resolves fully-hydrated instances without didReceiveAd', async () => {

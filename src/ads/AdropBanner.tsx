@@ -19,6 +19,12 @@ import type { AdropAdValue } from './AdropAdValue'
 type AdropBannerNativeProp = {
     style: { height: number; width: number | string }
     unitId: string
+    /**
+     * Optional context ID sent with the ad request for contextual targeting.
+     * Read once when the banner view is created — changing it on a mounted
+     * banner has no effect; remount (e.g. change `key`) to apply a new value.
+     */
+    contextId?: string
     useCustomClick?: boolean
     adSize?: { width: number; height: number } | null
 }
@@ -51,6 +57,7 @@ const AdropBanner = forwardRef<HTMLDivElement, AdropBannerProp>(
     (
         {
             unitId,
+            contextId = '',
             autoLoad = true,
             useCustomClick = false,
             onAdClicked,
@@ -66,6 +73,11 @@ const AdropBanner = forwardRef<HTMLDivElement, AdropBannerProp>(
     ) => {
         const bannerRef = useRef(null)
         const isLoaded = useRef(false)
+        // The native banner takes contextId only at creation, so pin the
+        // mount-time value: every platform then ignores later changes the
+        // same way.
+        // `?? ''`: plain JS may pass null, which the default value doesn't cover.
+        const mountContextId = useRef(contextId ?? '').current
 
         const adSize =
             typeof style.width === 'number'
@@ -244,6 +256,7 @@ const AdropBanner = forwardRef<HTMLDivElement, AdropBannerProp>(
                 ref={bannerRef}
                 style={style}
                 unitId={unitId}
+                contextId={mountContextId}
                 useCustomClick={useCustomClick}
                 adSize={adSize}
             />

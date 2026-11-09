@@ -13,5 +13,11 @@ export enum AdropErrorCode {
     adHideForToday = 'ERROR_CODE_AD_HIDE_FOR_TODAY',
     adLandscapeUnsupported = 'ERROR_CODE_LANDSCAPE_UNSUPPORTED',
     backfillNoFill = 'ERROR_CODE_AD_BACKFILL_NO_FILL',
+    /**
+     * `preload()` made no AdMob request: the app may still serve direct ads
+     * (or that is not known yet). A normal result, not an error — call
+     * `preload()` again right before the next screen.
+     */
+    preloadSkipped = 'ERROR_CODE_AD_PRELOAD_SKIPPED',
     undefined = 'UNDEFINED',
 }

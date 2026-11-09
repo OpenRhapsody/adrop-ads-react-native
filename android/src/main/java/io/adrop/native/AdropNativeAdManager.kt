@@ -31,17 +31,17 @@ object AdropNativeAdManager {
     // The core SDK's AdropAdChoicesPosition.fromValue is stripped by proguard
     // in release AARs (only public methods are kept), so we map values directly
     // inside the wrapper.
-    private fun toAdChoicesPosition(value: Int): AdropAdChoicesPosition = when (value) {
+    internal fun toAdChoicesPosition(value: Int): AdropAdChoicesPosition = when (value) {
         AdropAdChoicesPosition.TOP_LEFT.value -> AdropAdChoicesPosition.TOP_LEFT
         AdropAdChoicesPosition.BOTTOM_LEFT.value -> AdropAdChoicesPosition.BOTTOM_LEFT
         AdropAdChoicesPosition.BOTTOM_RIGHT.value -> AdropAdChoicesPosition.BOTTOM_RIGHT
         else -> AdropAdChoicesPosition.TOP_RIGHT
     }
 
-    fun create(context: Context, unitId: String, requestId: String, listener: AdropNativeAdListener, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, paidEventListener: AdropPaidEventListener<AdropNativeAd>? = null) {
+    fun create(context: Context, unitId: String, requestId: String, contextId: String, listener: AdropNativeAdListener, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, paidEventListener: AdropPaidEventListener<AdropNativeAd>? = null) {
         handler.post {
             _nativeAds[requestId] ?: let {
-                val nativeAd = AdropNativeAd(context, unitId, "")
+                val nativeAd = AdropNativeAd(context, unitId, contextId)
                 nativeAd.useCustomClick = useCustomClick
                 nativeAd.preferredAdChoicesPosition = toAdChoicesPosition(preferredAdChoicesPosition)
                 nativeAd.listener = listener
@@ -51,10 +51,10 @@ object AdropNativeAdManager {
         }
     }
 
-    fun load(context: Context, unitId: String, requestId: String, listener: AdropNativeAdListener, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, paidEventListener: AdropPaidEventListener<AdropNativeAd>? = null) {
+    fun load(context: Context, unitId: String, requestId: String, contextId: String, listener: AdropNativeAdListener, useCustomClick: Boolean = false, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.TOP_RIGHT.value, paidEventListener: AdropPaidEventListener<AdropNativeAd>? = null) {
         handler.post {
             if (_nativeAds[requestId] == null) {
-                val nativeAd = AdropNativeAd(context, unitId, "")
+                val nativeAd = AdropNativeAd(context, unitId, contextId)
                 nativeAd.useCustomClick = useCustomClick
                 nativeAd.preferredAdChoicesPosition = toAdChoicesPosition(preferredAdChoicesPosition)
                 nativeAd.listener = listener

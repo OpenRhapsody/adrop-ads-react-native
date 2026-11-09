@@ -293,3 +293,41 @@ describe('AdropBanner Test', () => {
         checkStatus('received')
     })
 })
+
+describe('AdropBanner contextId', () => {
+    const unitId = 'PUBLIC_TEST_UNIT_ID_320_50'
+    const style = { width: 100, height: 80 }
+    const nativeBannerProps = () =>
+        screen.UNSAFE_root.find(
+            (node: { type: unknown }) => node.type === 'AdropBannerView'
+        ).props
+
+    test('defaults to empty string on the native view', () => {
+        render(<AdropBanner style={style} unitId={unitId} />)
+        expect(nativeBannerProps().contextId).toBe('')
+    })
+
+    test('passes the mount-time value and ignores later changes', () => {
+        const { rerender } = render(
+            <AdropBanner style={style} unitId={unitId} contextId="ctx-a" />
+        )
+        expect(nativeBannerProps().contextId).toBe('ctx-a')
+
+        rerender(
+            <AdropBanner style={style} unitId={unitId} contextId="ctx-b" />
+        )
+        expect(nativeBannerProps().contextId).toBe('ctx-a')
+    })
+
+    // Plain JS can pass null; the native view takes a non-null string.
+    test('null contextId reaches the native view as an empty string', () => {
+        render(
+            <AdropBanner
+                style={style}
+                unitId={unitId}
+                contextId={null as unknown as string}
+            />
+        )
+        expect(nativeBannerProps().contextId).toBe('')
+    })
+})

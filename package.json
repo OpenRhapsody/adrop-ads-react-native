@@ -1,6 +1,6 @@
 {
     "name": "adrop-ads-react-native",
-    "version": "1.16.0",
+    "version": "1.17.0",
     "description": "Adrop Ads",
     "main": "lib/commonjs/index",
     "module": "lib/module/index",
@@ -51,15 +51,12 @@
         "registry": "https://registry.npmjs.org/"
     },
     "devDependencies": {
-        "@commitlint/config-conventional": "^17.0.2",
-        "@evilmartians/lefthook": "^1.5.0",
         "@react-native/eslint-config": "^0.72.2",
         "@release-it/conventional-changelog": "^5.0.0",
         "@testing-library/react-native": "^12.3.2",
         "@types/jest": "^29.5.7",
         "@types/react": "~17.0.21",
         "@types/react-native": "0.70.0",
-        "commitlint": "^17.0.2",
         "del-cli": "^5.0.0",
         "eslint": "^8.4.1",
         "eslint-config-prettier": "^8.5.0",
@@ -94,11 +91,6 @@
         "modulePathIgnorePatterns": [
             "<rootDir>/example/node_modules",
             "<rootDir>/lib/"
-        ]
-    },
-    "commitlint": {
-        "extends": [
-            "@commitlint/config-conventional"
         ]
     },
     "release-it": {

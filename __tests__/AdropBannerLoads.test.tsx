@@ -50,12 +50,13 @@ describe('AdropBanner.loads', () => {
         const handles = await AdropBanner.loads({ unitId })
 
         expect(mockLoads).toHaveBeenCalledTimes(1)
-        const [sentUnitId, sentIds, sentUseCustomClick] = mockLoads.mock
-            .calls[0] as [string, string[], boolean]
+        const [sentUnitId, sentIds, sentUseCustomClick, sentContextId] =
+            mockLoads.mock.calls[0] as [string, string[], boolean, string]
         expect(sentUnitId).toBe(unitId)
         expect(sentIds).toHaveLength(5)
         expect(new Set(sentIds).size).toBe(5)
         expect(sentUseCustomClick).toBe(false)
+        expect(sentContextId).toBe('')
 
         expect(handles).toHaveLength(3)
         handles.forEach((handle) => {
@@ -63,6 +64,13 @@ describe('AdropBanner.loads', () => {
             expect(sentIds).toContain(handle.requestId)
             expect(handle.creativeSize).toEqual({ width: 320, height: 100 })
         })
+    })
+
+    test('forwards contextId to native loads', async () => {
+        mockLoads.mockResolvedValue({ requestIds: [], ads: [] })
+
+        await AdropBanner.loads({ unitId, contextId: 'ctx-sports' })
+        expect(mockLoads.mock.calls[0]?.[3]).toBe('ctx-sports')
     })
 
     test('treats a 0×0 creativeSize from native as unknown', async () => {

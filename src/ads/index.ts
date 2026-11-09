@@ -6,6 +6,10 @@ import {
     type AdropBannerLoadsOptions,
     type AdropPreloadedBannerListener,
 } from './AdropBannerLoads'
+import {
+    preloadBanner,
+    type AdropBannerPreloadOptions,
+} from './AdropBannerPreload'
 import AdropPreloadedBanner, {
     type AdropPreloadedBannerProp,
 } from './AdropPreloadedBanner'
@@ -19,17 +23,20 @@ import type { AdropPopupAdColors } from './AdropPopupAd'
 import type {
     AdropNativeAdListener,
     AdropNativeAdLoadsOptions,
+    AdropNativeAdPreloadOptions,
     AdropNativeAsset,
 } from './AdropNativeAd'
 import type { AdropAdValue, AdropAdValuePrecision } from './AdropAdValue'
 
 /**
- * `<AdropBanner>` component with the batch statics attached:
- * `AdropBanner.loads(options)` / `AdropBanner.destroyLoaded(handle)`.
+ * `<AdropBanner>` component with the statics attached:
+ * `AdropBanner.loads(options)` / `AdropBanner.destroyLoaded(handle)` (batch)
+ * and `AdropBanner.preload(options)` (backfill pool).
  */
 const AdropBanner = Object.assign(AdropBannerComponent, {
     loads: loadsBanners,
     destroyLoaded: destroyLoadedBanner,
+    preload: preloadBanner,
 })
 
 export {
@@ -38,6 +45,7 @@ export {
     type AdropBannerMetadata,
     type AdropBannerHandle,
     type AdropBannerLoadsOptions,
+    type AdropBannerPreloadOptions,
     type AdropPreloadedBannerListener,
     type AdropPreloadedBannerProp,
     AdropInterstitialAd,
@@ -52,6 +60,7 @@ export type {
     AdropPopupAdColors,
     AdropNativeAdListener,
     AdropNativeAdLoadsOptions,
+    AdropNativeAdPreloadOptions,
     AdropNativeAsset,
 }
 export type { AdropAdValue, AdropAdValuePrecision }

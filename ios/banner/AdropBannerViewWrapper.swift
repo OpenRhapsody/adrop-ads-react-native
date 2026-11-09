@@ -8,6 +8,9 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
     // sendEvent already tolerates a missing emitter, so a nil bridge only means "no JS events".
     private var bridge: RCTBridge?
     private var banner: AdropBanner?
+    private var unitId = ""
+    private var contextId = ""
+    private var useCustomClick = false
 
     func onAdReceived(_ banner: AdropBanner) {
         sendEvent(ad: banner, method: AdropMethod.DID_RECEIVE_AD)
@@ -63,16 +66,34 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
 
     @objc
     func setUnitId(_ unitId: NSString) {
-        banner = AdropBanner(unitId: unitId as String)
-        banner?.delegate = self
-        self.addSubview(banner!)
+        self.unitId = unitId as String
+    }
 
-        sendEvent(ad: banner!, method: AdropMethod.DID_CREATED_BANNER)
+    @objc
+    func setContextId(_ contextId: NSString) {
+        self.contextId = contextId as String
     }
 
     @objc
     func setUseCustomClick(_ useCustomClick: Bool) {
+        self.useCustomClick = useCustomClick
         self.banner?.useCustomClick = useCustomClick
+    }
+
+    /// The core AdropBanner takes contextId only at init, so the banner is built here — after
+    /// RN has applied the whole prop batch — rather than in a setter: setters run in no
+    /// guaranteed order, so setUnitId could fire before setContextId/setUseCustomClick.
+    override func didSetProps(_ changedProps: [String]!) {
+        super.didSetProps(changedProps)
+        guard changedProps?.contains("unitId") == true else { return }
+
+        let banner = AdropBanner(unitId: unitId, contextId: contextId)
+        banner.delegate = self
+        banner.useCustomClick = useCustomClick
+        self.banner = banner
+        self.addSubview(banner)
+
+        sendEvent(ad: banner, method: AdropMethod.DID_CREATED_BANNER)
     }
 
     func load() {

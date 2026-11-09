@@ -27,6 +27,7 @@ const BannerExample: React.FC = () => {
     const emptyBannerRef = useRef<IBanner>(null)
     const [errorCode, setErrorCode] = useState('')
     const [emptyErrorCode, setEmptyErrorCode] = useState('')
+    const [preloadResult, setPreloadResult] = useState('')
 
     const unit = useMemo(() => {
         // Use your actual banner ad unit IDs here
@@ -84,6 +85,19 @@ const BannerExample: React.FC = () => {
 
     const screenWidth = Dimensions.get('window').width
 
+    // Preload a backfill (AdMob) banner for the first banner below. adSize must
+    // equal that banner's numeric style size. A rejection is a normal outcome
+    // (e.g. preloadSkipped while the app may serve direct ads) — always catch it.
+    const preloadBanner = () => {
+        setPreloadResult('')
+        AdropBanner.preload({
+            unitId: unit,
+            adSize: { width: screenWidth, height: styles.banner.height },
+        })
+            .then(() => setPreloadResult('preloaded'))
+            .catch((error) => setPreloadResult(error?.code ?? 'UNDEFINED'))
+    }
+
     // Callback: Ad revenue for a single impression (impression-level ad revenue).
     // Fires ONLY for AdMob backfill ads — Adrop direct ads never fire it, so seeing no
     // callback on a direct ad is expected, not a bug. `value.valueMicros` is 1/1,000,000
@@ -102,6 +116,16 @@ const BannerExample: React.FC = () => {
 
     return (
         <View style={styles.container}>
+            <Button
+                title={'Preload banner (backfill)'}
+                onPress={preloadBanner}
+            />
+            {preloadResult && (
+                <Text style={styles.error}>
+                    {preloadResult} {descriptionOf(preloadResult)}
+                </Text>
+            )}
+
             <Button title={'Load banner (test ad)'} onPress={loadBanner} />
 
             {/* AdropBanner component with callbacks */}

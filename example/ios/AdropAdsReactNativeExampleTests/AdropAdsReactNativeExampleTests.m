@@ -3,6 +3,7 @@
 
 #import <React/RCTLog.h>
 #import <React/RCTRootView.h>
+#import <React/UIView+React.h>
 
 #define TIMEOUT_SECONDS 600
 #define TEXT_TO_LOOK_FOR @"Welcome to React"
@@ -77,18 +78,10 @@
   return cls;
 }
 
-/**
- * Guards the invariant that the banner child fills the wrapper.
- *
- * layoutSubviews must size the banner from `bounds`, not `frame`: `frame` is the wrapper's rect
- * in its *superview's* coordinate space, so assigning it to a child offsets the banner by the
- * wrapper's own origin. RN lays banners out at a non-zero origin whenever there are margins,
- * padding or siblings. That is not only cosmetic: the core SDK's ViewVisibilityUtils intersects
- * the banner against every superview's bounds regardless of clipsToBounds, and VisibilityTracker
- * needs ≥50% to report an impression — so the offset alone can silently suppress impressions on
- * direct ads, with AdMob backfill viewability penalised the same way.
- */
-- (void)testBannerFillsWrapperBoundsWhenLaidOutAtNonZeroOrigin
+/// Builds a wrapper the way RN does: `initWithBridge:`, the prop setters, then `didSetProps:` once
+/// the whole prop batch is applied — the wrapper creates its AdropBanner there.
+- (UIView *)makeBannerWrapperWithProps:(NSDictionary<NSString *, NSString *> *)props
+                                 order:(NSArray<NSString *> *)order
 {
   Class wrapperClass = [self adropBannerWrapperClass];
   XCTAssertNotNil(wrapperClass, @"AdropBannerViewWrapper not found in the ObjC runtime");
@@ -102,10 +95,34 @@
   // nil bridge: the wrapper only uses it to emit JS events, which sendEvent already guards.
   UIView *wrapper = [allocated performSelector:initSel withObject:nil];
 
-  SEL setUnitIdSel = NSSelectorFromString(@"setUnitId:");
-  XCTAssertTrue([wrapper respondsToSelector:setUnitIdSel], @"setUnitId: is not exposed to ObjC");
-  [wrapper performSelector:setUnitIdSel withObject:@"PUBLIC_TEST_UNIT_ID_320_50"];
+  for (NSString *prop in order) {
+    NSString *setter = [NSString stringWithFormat:@"set%@%@:",
+                                                  [[prop substringToIndex:1] uppercaseString],
+                                                  [prop substringFromIndex:1]];
+    SEL sel = NSSelectorFromString(setter);
+    XCTAssertTrue([wrapper respondsToSelector:sel], @"%@ is not exposed to ObjC", setter);
+    [wrapper performSelector:sel withObject:props[prop]];
+  }
 #pragma clang diagnostic pop
+  [wrapper didSetProps:order];
+  return wrapper;
+}
+
+/**
+ * Guards the invariant that the banner child fills the wrapper.
+ *
+ * layoutSubviews must size the banner from `bounds`, not `frame`: `frame` is the wrapper's rect
+ * in its *superview's* coordinate space, so assigning it to a child offsets the banner by the
+ * wrapper's own origin. RN lays banners out at a non-zero origin whenever there are margins,
+ * padding or siblings. That is not only cosmetic: the core SDK's ViewVisibilityUtils intersects
+ * the banner against every superview's bounds regardless of clipsToBounds, and VisibilityTracker
+ * needs ≥50% to report an impression — so the offset alone can silently suppress impressions on
+ * direct ads, with AdMob backfill viewability penalised the same way.
+ */
+- (void)testBannerFillsWrapperBoundsWhenLaidOutAtNonZeroOrigin
+{
+  UIView *wrapper = [self makeBannerWrapperWithProps:@{@"unitId" : @"PUBLIC_TEST_UNIT_ID_320_50"}
+                                               order:@[ @"unitId" ]];
 
   // A non-zero origin is the whole point — at origin (0,0) `frame` and `bounds` are identical
   // and the bug is invisible.
@@ -114,7 +131,7 @@
   [wrapper layoutIfNeeded];
 
   UIView *banner = wrapper.subviews.firstObject;
-  XCTAssertNotNil(banner, @"setUnitId: should have added the AdropBanner as a subview");
+  XCTAssertNotNil(banner, @"didSetProps: should have added the AdropBanner as a subview");
 
   XCTAssertTrue(
       CGRectEqualToRect(banner.frame, wrapper.bounds),
@@ -123,6 +140,21 @@
       @"own origin and can push it out of view.",
       NSStringFromCGRect(banner.frame),
       NSStringFromCGRect(wrapper.bounds));
+}
+
+#pragma mark - Banner contextId
+
+/// The core AdropBanner takes contextId only at init and RN applies prop setters in no guaranteed
+/// order, so the banner must carry contextId whether setContextId: runs before or after setUnitId:.
+- (void)testBannerGetsContextIdRegardlessOfPropOrder
+{
+  NSDictionary *props = @{@"unitId" : @"PUBLIC_TEST_UNIT_ID_320_50", @"contextId" : @"ctx-sports"};
+  for (NSArray *order in @[ @[ @"unitId", @"contextId" ], @[ @"contextId", @"unitId" ] ]) {
+    UIView *wrapper = [self makeBannerWrapperWithProps:props order:order];
+    UIView *banner = wrapper.subviews.firstObject;
+    XCTAssertNotNil(banner, @"no banner for prop order %@", order);
+    XCTAssertEqualObjects([banner valueForKey:@"contextId"], @"ctx-sports", @"prop order %@", order);
+  }
 }
 
 @end

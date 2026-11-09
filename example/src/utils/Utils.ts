@@ -30,6 +30,8 @@ export const descriptionOf = (errorCode: String) => {
             return 'Unable to display ad in landscape mode'
         case AdropErrorCode.backfillNoFill:
             return 'Unable to receive backfill ads that meet the criteria. Please retry'
+        case AdropErrorCode.preloadSkipped:
+            return 'Preload skipped: the app may serve direct ads. Call preload again before the next screen'
         case AdropErrorCode.undefined:
             return 'undefined error'
         default:

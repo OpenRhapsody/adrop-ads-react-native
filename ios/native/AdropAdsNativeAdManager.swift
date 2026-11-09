@@ -30,9 +30,9 @@ public class AdropAdsNativeAdManager: NSObject {
         }
     }
 
-    func create(_ unitId: String, _ requestId: String, delegate: AdropNativeAdDelegate, useCustomClick: Bool, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
+    func create(_ unitId: String, _ requestId: String, contextId: String, delegate: AdropNativeAdDelegate, useCustomClick: Bool, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
         if self._nativeAds[requestId] == nil {
-            let nativeAd = AdropNativeAd(unitId: unitId)
+            let nativeAd = AdropNativeAd(unitId: unitId, contextId: contextId)
             nativeAd.useCustomClick = useCustomClick
             nativeAd.preferredAdChoicesPosition = AdropAdChoicesPosition(rawValue: preferredAdChoicesPosition) ?? .topRight
             nativeAd.delegate = delegate
@@ -40,11 +40,11 @@ public class AdropAdsNativeAdManager: NSObject {
         }
     }
 
-    func load(_ unitId: String, _ requestId: String, delegate: AdropNativeAdDelegate, useCustomClick: Bool, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
+    func load(_ unitId: String, _ requestId: String, contextId: String, delegate: AdropNativeAdDelegate, useCustomClick: Bool, preferredAdChoicesPosition: Int = AdropAdChoicesPosition.topRight.rawValue) {
         DispatchQueue.main.async { [weak self, weak delegate] in
             guard let self = self, let delegate = delegate else { return }
 
-            create(unitId, requestId, delegate: delegate, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
+            create(unitId, requestId, contextId: contextId, delegate: delegate, useCustomClick: useCustomClick, preferredAdChoicesPosition: preferredAdChoicesPosition)
             if let nativeAd = _nativeAds[requestId] {
                 // Update the preferred position on the existing instance if the publisher specified a new one.
                 nativeAd.preferredAdChoicesPosition = AdropAdChoicesPosition(rawValue: preferredAdChoicesPosition) ?? .topRight

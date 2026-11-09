@@ -66,7 +66,8 @@ describe('AdropNativeAdTest', () => {
             unitId,
             'test_request_id',
             false,
-            AdropAdChoicesPosition.topRight
+            AdropAdChoicesPosition.topRight,
+            ''
         )
     })
 
@@ -86,7 +87,8 @@ describe('AdropNativeAdTest', () => {
             unitId,
             'test_request_id',
             false,
-            AdropAdChoicesPosition.topRight
+            AdropAdChoicesPosition.topRight,
+            ''
         )
     })
 
@@ -338,7 +340,53 @@ describe('AdropNativeAdTest', () => {
             unitId,
             'test_request_id',
             true,
-            AdropAdChoicesPosition.topRight
+            AdropAdChoicesPosition.topRight,
+            ''
+        )
+        ad.destroy()
+    })
+
+    test('contextId is forwarded to native create/load and exposed', () => {
+        const ad = new AdropNativeAd(
+            unitId,
+            false,
+            AdropAdChoicesPosition.topRight,
+            'ctx-sports'
+        )
+        expect(ad.contextId).toBe('ctx-sports')
+        expect(NativeModules.AdropNativeAd.create).toHaveBeenLastCalledWith(
+            unitId,
+            'test_request_id',
+            false,
+            AdropAdChoicesPosition.topRight,
+            'ctx-sports'
+        )
+        ad.load()
+        expect(NativeModules.AdropNativeAd.load).toHaveBeenLastCalledWith(
+            unitId,
+            'test_request_id',
+            false,
+            AdropAdChoicesPosition.topRight,
+            'ctx-sports'
+        )
+        ad.destroy()
+    })
+
+    // Plain JS can pass null; the native modules take a non-null String.
+    test('null contextId is sent to native as an empty string', () => {
+        const ad = new AdropNativeAd(
+            unitId,
+            false,
+            AdropAdChoicesPosition.topRight,
+            null as unknown as string
+        )
+        expect(ad.contextId).toBe('')
+        expect(NativeModules.AdropNativeAd.create).toHaveBeenLastCalledWith(
+            unitId,
+            'test_request_id',
+            false,
+            AdropAdChoicesPosition.topRight,
+            ''
         )
         ad.destroy()
     })
