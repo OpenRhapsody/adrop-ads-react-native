@@ -12,8 +12,23 @@ Language: [English](https://github.com/OpenRhapsody/adrop-ads-react-native/blob/
 ## 시작하기
 
 - [Adrop 콘솔](https://console.adrop.io) - 앱 등록 및 광고 단위 ID 발급
-- [Adrop 개발자 문서](https://docs.adrop.io/ko/sdk/flutter) - SDK 연동 및 고급 기능
+- [Adrop 개발자 문서](https://docs.adrop.io/ko/sdk/react-native) - SDK 연동 및 고급 기능
 - [테스트 광고 단위 ID](https://docs.adrop.io/ko/sdk#테스트-환경) - 개발 중 테스트용 ID
+
+### iOS: CocoaPods source (1.18.0 부터 필수)
+
+1.18.0 부터 `adrop-ads`·`adrop-ads-backfill` 은 CocoaPods trunk 가 아니라 [adrop-specs](https://github.com/OpenRhapsody/adrop-specs) spec repo 로 배포됩니다. 앱의 `ios/Podfile` 맨 위에 두 줄을 모두 넣으세요(1.18.0 전에 넣어도 문제없습니다):
+
+```ruby
+source 'https://github.com/OpenRhapsody/adrop-specs.git'
+source 'https://cdn.cocoapods.org/'
+```
+
+- 두 줄이 모두 필요합니다. Podfile 에 `source` 를 하나라도 적으면 CocoaPods 가 trunk 를 자동으로 붙이지 않는데, 나머지 pod(Google Mobile Ads, SocketRocket 같은 React Native 의존 pod 등)은 계속 trunk 에서 받습니다.
+- Podfile 에 이미 `source 'https://github.com/CocoaPods/Specs.git'` 가 있으면 첫 줄만 더하세요.
+- Podfile 을 바꿀 때마다(이 두 줄을 넣을 때도) `pod install` 을 실행하고 바뀐 `Podfile.lock` 을 커밋하세요. 안 그러면 CI 의 `pod install --deployment` 가 실패합니다.
+- 버전을 올릴 때는 `cd ios && pod update adrop-ads` 를 실행하세요(백필을 쓰면 `adrop-ads-backfill` 도 붙입니다). `pod install` 만으로는 `Podfile.lock` 에 기록된 버전과 출처가 유지됩니다. `pod install` 이 "… required a higher minimum deployment target" 으로 실패하면 배포 타깃이 아니라 lock 때문이니 위의 `pod update` 를 실행하세요.
+- Expo(prebuild): prebuild 때마다 Podfile 이 새로 만들어지므로 config plugin 으로 넣어야 합니다 — [Adrop 개발자 문서](https://docs.adrop.io/ko/sdk/react-native)의 Expo 안내를 보고, `npx expo prebuild --clean` 을 실행하세요.
 
 ## 예제
 

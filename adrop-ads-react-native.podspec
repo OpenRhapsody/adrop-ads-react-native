@@ -15,7 +15,29 @@ Pod::Spec.new do |s|
   s.source       = { :git => "https://github.com/OpenRhapsody/adrop-ads-react-native.git", :tag => "#{s.version}" }
 
   s.source_files = "ios/**/*.{h,m,mm,swift}"
-  s.dependency 'adrop-ads', '>= 1.17.0', '< 1.18.0'
+  s.dependency 'adrop-ads', '>= 1.18.0', '< 1.19.0'
+  # The adrop-ads pods are published to their own spec repo. A Podfile without that
+  # source fails with "None of your spec sources contain ..." and no hint, so point to it.
+  # Only an already-loaded Podfile is read: Pod::Config#podfile would load it again while
+  # React Native autolinking evaluates this podspec from inside the Podfile, recursing forever.
+  begin
+    adrop_podfile = Pod::Config.instance.instance_variable_get(:@podfile)
+    if adrop_podfile
+      adrop_canon = ->(url) { url.to_s.downcase.sub(%r{/+\z}, '').sub(/\.git\z/, '') }
+      adrop_specs = 'https://github.com/OpenRhapsody/adrop-specs.git'
+      adrop_urls = adrop_podfile.sources.map { |url| adrop_canon.call(url) }
+      adrop_podfile.dependencies.each do |dependency|
+        adrop_urls << adrop_canon.call(dependency.podspec_repo) if dependency.podspec_repo
+      end
+      unless adrop_urls.include?(adrop_canon.call(adrop_specs))
+        Pod::UI.warn "adrop-ads is published to #{adrop_specs}. Add these source lines " \
+                     "at the top of your Podfile, then run `pod update adrop-ads` (add `adrop-ads-backfill` if you use it):\n" \
+                     "  source '#{adrop_specs}'\n" \
+                     "  source 'https://cdn.cocoapods.org/'"
+      end
+    end
+  rescue StandardError
+  end
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
   s.swift_version = '5.0'
 

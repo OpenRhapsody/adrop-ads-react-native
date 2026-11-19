@@ -15,6 +15,21 @@ Language: English | [한국어](https://github.com/OpenRhapsody/adrop-ads-react-
 - [Adrop Developer Docs](https://docs.adrop.io/sdk/react-native) - SDK integration and advanced features
 - [Test Ad Unit IDs](https://docs.adrop.io/sdk#test-environment) - Use test IDs during development
 
+### iOS: CocoaPods source (required from 1.18.0)
+
+From 1.18.0, `adrop-ads` and `adrop-ads-backfill` are published to the [adrop-specs](https://github.com/OpenRhapsody/adrop-specs) spec repo instead of CocoaPods trunk. Add both lines at the top of your app's `ios/Podfile` (adding them before 1.18.0 is harmless):
+
+```ruby
+source 'https://github.com/OpenRhapsody/adrop-specs.git'
+source 'https://cdn.cocoapods.org/'
+```
+
+- Both lines are needed. Once a Podfile lists any `source`, CocoaPods stops adding trunk on its own, and the other pods (Google Mobile Ads, and React Native dependencies such as SocketRocket) still come from trunk.
+- If your Podfile already has `source 'https://github.com/CocoaPods/Specs.git'`, add only the first line.
+- Whenever you change the Podfile (including adding these lines), run `pod install` and commit the updated `Podfile.lock` — CI that runs `pod install --deployment` fails otherwise.
+- When upgrading, run `cd ios && pod update adrop-ads` (add `adrop-ads-backfill` if you use it). `pod install` alone keeps the versions and sources recorded in `Podfile.lock`. If `pod install` reports "… required a higher minimum deployment target", that is the lock, not your deployment target — run the `pod update` above.
+- Expo (prebuild): the Podfile is regenerated on every prebuild, so add the lines through a config plugin — see the Expo section of the [Adrop Developer Docs](https://docs.adrop.io/sdk/react-native), then run `npx expo prebuild --clean`.
+
 ## Examples
 
 ### Adrop Ads
