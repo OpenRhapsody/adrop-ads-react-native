@@ -1,37 +1,24 @@
-import React, { useCallback, useContext, useEffect, useRef } from 'react'
+import React, { useContext } from 'react'
 import type { TextProps } from 'react-native'
-import { findNodeHandle, Text } from 'react-native'
-import {
-    AdropNativeContext,
-    nativeAdRequestIds,
-} from '../contexts/AdropNativeContext'
+import { Text } from 'react-native'
+import { AdropNativeContext } from '../contexts/AdropNativeContext'
+import useNativeAdAssetBinding from './useNativeAdAssetBinding'
 
-const AdropAdvertiserView: React.FC<TextProps> = (props) => {
-    const { nativeAd, nativeAdView } = useContext(AdropNativeContext)
-
-    const advertiserRef = useRef(null)
-    const onLayout = useCallback(() => {
-        const tag = findNodeHandle(advertiserRef.current) ?? 0
-        tag > 0 &&
-            nativeAdView?.setNativeProps({
-                advertiser: {
-                    tag,
-                    requestId: nativeAd
-                        ? nativeAdRequestIds.get(nativeAd)?.()
-                        : '',
-                },
-            })
-    }, [nativeAd, nativeAdView])
-
-    useEffect(() => {
-        onLayout()
-    }, [onLayout, nativeAdView, nativeAd])
+const AdropAdvertiserView: React.FC<TextProps> = ({
+    onLayout: onLayoutProp,
+    ...props
+}) => {
+    const { nativeAd } = useContext(AdropNativeContext)
+    const { ref, onLayout } = useNativeAdAssetBinding(
+        'advertiser',
+        onLayoutProp
+    )
 
     const content = nativeAd?.properties.advertiser
     if (!content) return null
 
     return (
-        <Text {...props} ref={advertiserRef} onLayout={onLayout}>
+        <Text {...props} ref={ref} onLayout={onLayout}>
             {content}
         </Text>
     )

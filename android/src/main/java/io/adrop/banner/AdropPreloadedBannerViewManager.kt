@@ -11,23 +11,18 @@ import com.facebook.react.uimanager.annotations.ReactProp
 
 /**
  * Host for a banner pre-loaded by `AdropBanner.loads()`. RN lays out only the
- * views it creates, so children added natively need a manual measure/layout
- * pass ([requestLayout] override — the standard RN wrapper pattern; never use
- * dispatchOnGlobalLayout — it caused ANRs on low-end devices).
+ * views it creates, so the natively attached banner is laid out through
+ * [NativeChildLayoutSync].
  */
 class AdropPreloadedBannerHostView(context: Context) : FrameLayout(context) {
 
-    private val measureAndLayout = Runnable {
-        measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-        )
-        layout(left, top, right, bottom)
-    }
+    // Nullable on purpose: the FrameLayout constructor calls requestLayout() before
+    // this field is assigned, and a non-null field would crash view creation.
+    private val layoutSync: NativeChildLayoutSync? = NativeChildLayoutSync(this)
 
     override fun requestLayout() {
         super.requestLayout()
-        post(measureAndLayout)
+        layoutSync?.schedule()
     }
 
     /**

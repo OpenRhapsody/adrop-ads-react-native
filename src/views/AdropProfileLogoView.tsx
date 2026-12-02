@@ -1,42 +1,29 @@
-import React, { useCallback, useContext, useEffect, useRef } from 'react'
+import React, { useContext } from 'react'
 import type { ImageProps, ImageSourcePropType } from 'react-native'
-import { findNodeHandle, Image } from 'react-native'
-import {
-    AdropNativeContext,
-    nativeAdRequestIds,
-} from '../contexts/AdropNativeContext'
+import { Image } from 'react-native'
+import { AdropNativeContext } from '../contexts/AdropNativeContext'
+import useNativeAdAssetBinding from './useNativeAdAssetBinding'
 
 interface IconViewProps extends Omit<ImageProps, 'source'> {
     source?: ImageSourcePropType | undefined
 }
 
-const AdropProfileLogoView: React.FC<IconViewProps> = (props) => {
-    const { nativeAd, nativeAdView } = useContext(AdropNativeContext)
-
-    const viewRef = useRef(null)
-    const onLayout = useCallback(() => {
-        const tag = findNodeHandle(viewRef.current) ?? 0
-        tag > 0 &&
-            nativeAdView?.setNativeProps({
-                profileLogo: {
-                    tag: findNodeHandle(viewRef.current) ?? 0,
-                    requestId: nativeAd
-                        ? nativeAdRequestIds.get(nativeAd)?.()
-                        : '',
-                },
-            })
-    }, [nativeAd, nativeAdView])
-
-    useEffect(() => {
-        onLayout()
-    }, [onLayout, nativeAdView, nativeAd])
+const AdropProfileLogoView: React.FC<IconViewProps> = ({
+    onLayout: onLayoutProp,
+    ...props
+}) => {
+    const { nativeAd } = useContext(AdropNativeContext)
+    const { ref, onLayout } = useNativeAdAssetBinding(
+        'profileLogo',
+        onLayoutProp
+    )
 
     const src = nativeAd?.properties.profile?.displayLogo
     if (!src) return null
     return (
         <Image
             {...props}
-            ref={viewRef}
+            ref={ref}
             source={{ uri: src }}
             onLayout={onLayout}
             resizeMode="cover"

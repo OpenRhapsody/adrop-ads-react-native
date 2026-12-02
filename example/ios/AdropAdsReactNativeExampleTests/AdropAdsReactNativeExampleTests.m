@@ -78,10 +78,8 @@
   return cls;
 }
 
-/// Builds a wrapper the way RN does: `initWithBridge:`, the prop setters, then `didSetProps:` once
-/// the whole prop batch is applied — the wrapper creates its AdropBanner there.
-- (UIView *)makeBannerWrapperWithProps:(NSDictionary<NSString *, NSString *> *)props
-                                 order:(NSArray<NSString *> *)order
+/// Creates a wrapper the way RN does, with `initWithBridge:` and no props applied yet.
+- (UIView *)makeBannerWrapper
 {
   Class wrapperClass = [self adropBannerWrapperClass];
   XCTAssertNotNil(wrapperClass, @"AdropBannerViewWrapper not found in the ObjC runtime");
@@ -93,8 +91,18 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Warc-performSelector-leaks"
   // nil bridge: the wrapper only uses it to emit JS events, which sendEvent already guards.
-  UIView *wrapper = [allocated performSelector:initSel withObject:nil];
+  return [allocated performSelector:initSel withObject:nil];
+#pragma clang diagnostic pop
+}
 
+/// Applies one prop batch the way RN does: the string prop setters in `order`, then
+/// `didSetProps:` once the whole batch is applied — the wrapper creates its AdropBanner there.
+- (void)applyProps:(NSDictionary<NSString *, NSString *> *)props
+             order:(NSArray<NSString *> *)order
+         toWrapper:(UIView *)wrapper
+{
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Warc-performSelector-leaks"
   for (NSString *prop in order) {
     NSString *setter = [NSString stringWithFormat:@"set%@%@:",
                                                   [[prop substringToIndex:1] uppercaseString],
@@ -105,7 +113,28 @@
   }
 #pragma clang diagnostic pop
   [wrapper didSetProps:order];
+}
+
+- (UIView *)makeBannerWrapperWithProps:(NSDictionary<NSString *, NSString *> *)props
+                                 order:(NSArray<NSString *> *)order
+{
+  UIView *wrapper = [self makeBannerWrapper];
+  [self applyProps:props order:order toWrapper:wrapper];
   return wrapper;
+}
+
+/// The core AdropBanner subviews of a wrapper.
+- (NSArray<UIView *> *)bannersInWrapper:(UIView *)wrapper
+{
+  Class bannerClass = NSClassFromString(@"AdropAds.AdropBanner");
+  if (bannerClass == nil) {
+    bannerClass = NSClassFromString(@"AdropBanner");
+  }
+  XCTAssertNotNil(bannerClass, @"AdropBanner not found in the ObjC runtime");
+  NSPredicate *isBanner = [NSPredicate predicateWithBlock:^BOOL(id view, NSDictionary *bindings) {
+    return [view isKindOfClass:bannerClass];
+  }];
+  return [wrapper.subviews filteredArrayUsingPredicate:isBanner];
 }
 
 /**
@@ -155,6 +184,56 @@
     XCTAssertNotNil(banner, @"no banner for prop order %@", order);
     XCTAssertEqualObjects([banner valueForKey:@"contextId"], @"ctx-sports", @"prop order %@", order);
   }
+}
+
+#pragma mark - Banner replacement
+
+/// The core banner takes unitId only at init, so a new unitId needs a new banner. The old one must
+/// leave the view tree and stop reporting events instead of staying behind the new one.
+- (void)testBannerIsReplacedNotStackedWhenUnitIdChanges
+{
+  UIView *wrapper = [self makeBannerWrapperWithProps:@{@"unitId" : @"PUBLIC_TEST_UNIT_ID_320_50"}
+                                               order:@[ @"unitId" ]];
+  UIView *oldBanner = [self bannersInWrapper:wrapper].firstObject;
+  XCTAssertNotNil(oldBanner);
+  XCTAssertNotNil([oldBanner valueForKey:@"delegate"], @"the first banner should report to the wrapper");
+
+  [self applyProps:@{@"unitId" : @"PUBLIC_TEST_UNIT_ID_320_100"} order:@[ @"unitId" ] toWrapper:wrapper];
+
+  NSArray<UIView *> *banners = [self bannersInWrapper:wrapper];
+  XCTAssertEqual(banners.count, 1u, @"banners stacked up after a unitId change: %@", banners);
+  XCTAssertNotEqual(banners.firstObject, oldBanner, @"a new unitId needs a new banner");
+  XCTAssertEqualObjects([banners.firstObject valueForKey:@"unitId"], @"PUBLIC_TEST_UNIT_ID_320_100");
+  XCTAssertNil(oldBanner.superview, @"the old banner is still in the view tree");
+  XCTAssertNil([oldBanner valueForKey:@"delegate"], @"the old banner can still report events");
+}
+
+/// Some React Native versions pass every prop key whenever any prop changes. With unchanged values
+/// the wrapper must keep its banner rather than build and load a new one.
+- (void)testBannerIsKeptWhenAllPropKeysArriveUnchanged
+{
+  NSDictionary *props = @{@"unitId" : @"PUBLIC_TEST_UNIT_ID_320_50", @"contextId" : @"ctx-sports"};
+  UIView *wrapper = [self makeBannerWrapperWithProps:props order:@[ @"unitId", @"contextId" ]];
+  UIView *banner = [self bannersInWrapper:wrapper].firstObject;
+  XCTAssertNotNil(banner);
+
+  // Keys only, no setters: the values did not change. useCustomClick is a BOOL prop, so it is
+  // passed as a key without calling its setter.
+  [wrapper didSetProps:@[ @"unitId", @"contextId", @"useCustomClick" ]];
+
+  NSArray<UIView *> *banners = [self bannersInWrapper:wrapper];
+  XCTAssertEqual(banners.count, 1u);
+  XCTAssertEqual(banners.firstObject, banner, @"unchanged props should keep the same banner");
+  XCTAssertNotNil([banner valueForKey:@"delegate"]);
+}
+
+/// React Native drops an undefined prop from the batch, so a first mount without unitId must not
+/// build a banner that would only fail to load.
+- (void)testNoBannerWhenFirstMountHasNoUnitId
+{
+  UIView *wrapper = [self makeBannerWrapperWithProps:@{@"contextId" : @"ctx-sports"}
+                                               order:@[ @"contextId" ]];
+  XCTAssertEqual([self bannersInWrapper:wrapper].count, 0u);
 }
 
 @end

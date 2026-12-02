@@ -1,5 +1,6 @@
 package io.adrop.banner
 
+import android.util.Log
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReadableArray
@@ -52,10 +53,26 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
     }
 
     override fun createViewInstance(context: ThemedReactContext): AdropBanner {
-        val banner = AdropBanner(context, "", creatingContextId)
+        val banner = createBanner(context)
         banner.listener = this
-            banner.paidEventListener = AdropPaidEventListener(::onBannerPaidEvent)
+        banner.paidEventListener = AdropPaidEventListener(::onBannerPaidEvent)
         return banner
+    }
+
+    private fun createBanner(context: ThemedReactContext): AdropBanner {
+        if (isRNBannerLinkable) {
+            try {
+                return RNAdropBanner(context, "", creatingContextId)
+            } catch (e: LinkageError) {
+                // A core build that finalizes a method RNAdropBanner overrides would
+                // otherwise crash the host app here. Fall back to the plain banner, which
+                // renders without the RN layout sync, and stop referring to the type:
+                // ART rethrows on every later resolution of a class that failed to link.
+                isRNBannerLinkable = false
+                Log.w(TAG, "RNAdropBanner unavailable with this AdropBanner; using AdropBanner", e)
+            }
+        }
+        return AdropBanner(context, "", creatingContextId)
     }
 
     /**
@@ -114,74 +131,15 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
     }
 
     override fun onAdReceived(banner: AdropBanner) {
-        // Force layout update for React Native when backfill ad is added as child view
-        if (banner.isBackfilled) {
-            triggerBackfillViewability(banner)
+        // A backfill ad view is laid out and nudged for viewability by RNAdropBanner.
+        // This also covers creative swaps that arrive without addView/requestLayout.
+        // The flag check comes first because even `as?` resolves the type, which
+        // throws after a failed link and would skip the event below.
+        if (banner.isBackfilled && isRNBannerLinkable) {
+            (banner as? RNAdropBanner)?.onBackfillAdReceived()
         }
 
         sendEvent(banner, AdropMethod.DID_RECEIVE_AD)
-    }
-
-    private fun triggerBackfillViewability(banner: AdropBanner) {
-        banner.post {
-            forceLayoutRecursive(banner)
-            // Nudge AdMob's viewability check so the backfill impression fires: the AdView is
-            // injected into RN's layout and doesn't receive the scroll/draw events AdMob's
-            // viewability observers rely on, so a momentary scroll (±1px, net 0) triggers
-            // OnScrollChangedListener without touching the global-layout path.
-            val sx = banner.scrollX
-            val sy = banner.scrollY
-            banner.scrollTo(sx, sy + 1)
-            banner.scrollTo(sx, sy)
-        }
-    }
-
-    private fun forceLayoutRecursive(view: android.view.View) {
-        val width = view.width
-        val height = view.height
-
-        if (width > 0 && height > 0) {
-            view.measure(
-                android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(height, android.view.View.MeasureSpec.EXACTLY)
-            )
-            view.layout(view.left, view.top, view.right, view.bottom)
-        }
-
-        view.requestLayout()
-        view.invalidate()
-
-        if (view is android.view.ViewGroup) {
-            for (i in 0 until view.childCount) {
-                val child = view.getChildAt(i)
-                child.visibility = android.view.View.VISIBLE
-
-                val parentWidth = if (width > 0) width else view.measuredWidth
-                val parentHeight = if (height > 0) height else view.measuredHeight
-
-                if (child.width == 0 || child.height == 0) {
-                    child.measure(
-                        android.view.View.MeasureSpec.makeMeasureSpec(parentWidth, android.view.View.MeasureSpec.EXACTLY),
-                        android.view.View.MeasureSpec.makeMeasureSpec(parentHeight, android.view.View.MeasureSpec.EXACTLY)
-                    )
-                    child.layout(0, 0, parentWidth, parentHeight)
-                }
-
-                forceLayoutRecursive(child)
-            }
-        }
-
-        // Do NOT call viewTreeObserver.dispatchOnGlobalLayout() here. ViewTreeObserver
-        // is a single instance shared at the window level
-        // (ViewRootImpl.mAttachInfo.mTreeObserver), so there is no such thing as a
-        // "subtree scoped" dispatch — calling it on any child View synchronously fires
-        // every listener registered on the window from the main thread. Being at the
-        // tail of this recursion, it ran once per view in the subtree and collided
-        // with listeners registered by react-native-screens' ScreenContainer
-        // (Fragment commit flow), which was the root cause of ANRs on low-end devices
-        // (dispatch accounted for 95-98% of this method's time). Same fix as RNAdropNativeView.
-        // The explicit measure/layout above is what actually sizes the backfill
-        // AdView under RN's Yoga layout — that part stays.
     }
 
     override fun onAdImpression(banner: AdropBanner) {
@@ -226,5 +184,10 @@ class AdropBannerViewManager(private val context: ReactApplicationContext) :
         private const val PLAY = "play"
         private const val PAUSE = "pause"
         private const val CONTEXT_ID = "contextId"
+        private const val TAG = "AdropBannerView"
+
+        /** False once RNAdropBanner failed to link; class linking is process-wide. */
+        @Volatile
+        private var isRNBannerLinkable = true
     }
 }

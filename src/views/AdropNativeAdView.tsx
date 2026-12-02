@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, type ViewProps, Platform } from 'react-native'
+import {
+    Pressable,
+    type LayoutChangeEvent,
+    type ViewProps,
+    Platform,
+} from 'react-native'
 import {
     requireNativeComponent,
     View,
@@ -27,6 +32,7 @@ const NativeAdViewComponent =
 const AdropNativeAdView: React.FC<Props> = ({
     nativeAd,
     children,
+    onLayout: onLayoutProp,
     ...props
 }) => {
     const [nativeAdView, setNativeAdView] = useState<any>()
@@ -45,10 +51,14 @@ const AdropNativeAdView: React.FC<Props> = ({
         }
     }, [nativeAd])
 
-    const onLayout = useCallback((_: any) => {
-        const view = nativeAdRef.current
-        setNativeAdView(view)
-    }, [])
+    const onLayout = useCallback(
+        (event: LayoutChangeEvent) => {
+            const view = nativeAdRef.current
+            setNativeAdView(view)
+            onLayoutProp?.(event)
+        },
+        [onLayoutProp]
+    )
 
     const onCustomClick = useCallback(() => {
         if (Platform.OS !== 'ios' || !nativeAd?.useCustomClick) return

@@ -86,6 +86,19 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
     override func didSetProps(_ changedProps: [String]!) {
         super.didSetProps(changedProps)
         guard changedProps?.contains("unitId") == true else { return }
+        // Some React Native versions pass every prop key on any prop change, so only rebuild
+        // when the banner is missing or its identity no longer matches the props. The core
+        // banner takes unitId and contextId only at init, so a change means a new instance.
+        if let current = self.banner, current.unitId == unitId, current.contextId == contextId {
+            return
+        }
+        if let previous = self.banner {
+            // This wrapper owns the banner: detach it so it neither stays on screen nor
+            // reports events, then release its WebView and trackers.
+            previous.delegate = nil
+            previous.removeFromSuperview()
+            previous.destroy()
+        }
 
         let banner = AdropBanner(unitId: unitId, contextId: contextId)
         banner.delegate = self

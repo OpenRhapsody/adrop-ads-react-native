@@ -1,10 +1,4 @@
-import {
-    type Reducer,
-    useCallback,
-    useEffect,
-    useMemo,
-    useReducer,
-} from 'react'
+import { useCallback, useEffect, useMemo, useReducer } from 'react'
 import { AdropInterstitialAd, AdropRewardedAd, BrowserTarget } from '../ads'
 import type { AdropAdValue } from '../ads/AdropAdValue'
 
@@ -52,9 +46,13 @@ const initState: AdStates = {
 function useAdropFullScreenAd<
     T extends AdropInterstitialAd | AdropRewardedAd | null
 >(ad: T): AdHookReturns & AdStates {
-    const [states, setStates] = useReducer<
-        Reducer<AdStates, Partial<AdStates>>
-    >((prevState, newState) => ({ ...prevState, ...newState }), initState)
+    const [states, setStates] = useReducer(
+        (prevState: AdStates, newState: Partial<AdStates>): AdStates => ({
+            ...prevState,
+            ...newState,
+        }),
+        initState
+    )
 
     const isReady = useMemo(() => states.isReady, [states])
 
