@@ -2,77 +2,25 @@ package io.adrop.native
 
 import android.content.Context
 import android.util.AttributeSet
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import io.adrop.ads.nativeAd.AdropMediaView
+import io.adrop.layout.NativeChildLayoutSync
 
+/**
+ * AdropMediaView hosted by React Native. The core puts the direct ad creative here and
+ * the backfill puts the ad network's media or image view here, both from native code,
+ * so RN never lays them out. Their requestLayout() calls reach this view and become a
+ * single measure/layout pass at this view's own size through [NativeChildLayoutSync].
+ * Re-attaching at an unchanged size does not lay the subtree out again.
+ * Override nothing else from AdropMediaView here; see [NativeChildLayoutSync] for why.
+ */
 class RNAdropMediaView(context: Context, attrs: AttributeSet? = null) : AdropMediaView(context, attrs) {
 
-    init {
-        requestLayout()
+    // Nullable on purpose: the View constructor may call requestLayout() before this
+    // field is assigned, and a non-null field would crash view creation.
+    private val layoutSync: NativeChildLayoutSync? = NativeChildLayoutSync(this)
 
-        setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
-            override fun onChildViewAdded(parent: View?, child: View?) {
-                child?.post {
-                    if (width > 0 && height > 0) {
-                        child.measure(
-                            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-                        )
-                        child.layout(0, 0, width, height)
-                    }
-                }
-            }
-
-            override fun onChildViewRemoved(parent: View?, child: View?) {
-            }
-        })
-    }
-
-    private val measureAndLayout: Runnable = Runnable {
-        measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
-        )
-        layout(left, top, right, bottom)
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        super.onLayout(changed, left, top, right, bottom)
-
-        val w = right - left
-        val h = bottom - top
-        forceLayoutChildren(this, w, h)
-
-        post(measureAndLayout)
-    }
-
-    private fun forceLayoutChildren(parent: ViewGroup, w: Int, h: Int) {
-        for (i in 0 until parent.childCount) {
-            val child = parent.getChildAt(i)
-
-            child.layoutParams = child.layoutParams ?: FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT
-            )
-
-            child.measure(
-                MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
-            )
-            child.layout(0, 0, w, h)
-
-            child.visibility = View.VISIBLE
-
-            if (child is ViewGroup) {
-                forceLayoutChildren(child, w, h)
-            }
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        requestLayout()
+    override fun requestLayout() {
+        super.requestLayout()
+        layoutSync?.schedule()
     }
 }

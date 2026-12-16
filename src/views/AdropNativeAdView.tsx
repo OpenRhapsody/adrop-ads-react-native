@@ -1,9 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
     Pressable,
+    type FlexStyle,
     type LayoutChangeEvent,
+    type StyleProp,
     type ViewProps,
     Platform,
+    StyleSheet,
 } from 'react-native'
 import {
     requireNativeComponent,
@@ -18,8 +21,63 @@ import {
 } from '../contexts/AdropNativeContext'
 import AdropNativeAd from '../ads/AdropNativeAd'
 
+/**
+ * Layout properties the outer native ad view accepts through `containerStyle`.
+ *
+ * Only properties that size and place the card inside its parent are allowed.
+ * Visual properties (backgroundColor, borderRadius, shadows, ...) and properties
+ * that arrange the card's content (padding, flexDirection, alignItems, ...)
+ * belong in `style`, which is applied to the inner content view.
+ */
+export type AdropNativeAdViewContainerStyle = Pick<
+    FlexStyle,
+    | 'flex'
+    | 'flexGrow'
+    | 'flexShrink'
+    | 'flexBasis'
+    | 'alignSelf'
+    | 'width'
+    | 'height'
+    | 'minWidth'
+    | 'maxWidth'
+    | 'minHeight'
+    | 'maxHeight'
+    | 'aspectRatio'
+    | 'margin'
+    | 'marginTop'
+    | 'marginBottom'
+    | 'marginLeft'
+    | 'marginRight'
+    | 'marginHorizontal'
+    | 'marginVertical'
+    | 'marginStart'
+    | 'marginEnd'
+    | 'position'
+    | 'top'
+    | 'bottom'
+    | 'left'
+    | 'right'
+    | 'start'
+    | 'end'
+>
+
 type Props = ViewProps & {
     nativeAd?: AdropNativeAd
+    /**
+     * Style for the outer native ad view, which is what the parent lays out.
+     *
+     * `style` is applied to the inner content view, so values that depend on the
+     * parent's size (`flex: 1`, `height: '50%'`, ...) have no effect there on their
+     * own because the outer view wraps its content. Pass those values here to size
+     * the card from its parent; `style` can then fill the outer view
+     * (for example `containerStyle={{ flex: 1 }}` with `style={{ flex: 1 }}`).
+     *
+     * The whole outer view is the ad's click and visibility area, including any
+     * space the content does not cover.
+     *
+     * When omitted, the outer view wraps its content as before.
+     */
+    containerStyle?: StyleProp<AdropNativeAdViewContainerStyle>
 }
 
 type NativeAdViewProps = ViewProps & {
@@ -33,6 +91,7 @@ const AdropNativeAdView: React.FC<Props> = ({
     nativeAd,
     children,
     onLayout: onLayoutProp,
+    containerStyle,
     ...props
 }) => {
     const [nativeAdView, setNativeAdView] = useState<any>()
@@ -97,7 +156,6 @@ const AdropNativeAdView: React.FC<Props> = ({
         nativeAdView.setNativeProps({ nativeAdRequestId: requestId })
         // revision is bumped by the nativeAdDataListeners callback; it must be in the
         // deps so the effect re-runs on a same-instance reload.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [revision, nativeAd, nativeAdView])
 
     const contextValue = useMemo(
@@ -106,26 +164,49 @@ const AdropNativeAdView: React.FC<Props> = ({
         [nativeAd, nativeAdView, revision]
     )
 
+    const content = (
+        <View {...props} onLayout={onLayout}>
+            {children}
+        </View>
+    )
+
     return (
         <AdropNativeContext.Provider value={contextValue}>
             <NativeAdViewComponent
                 ref={nativeAdRef}
                 nativeAdRequestId={nativeAdRequestId}
+                style={containerStyle}
             >
                 {nativeAd?.isBackfilled ? (
-                    <View {...props} onLayout={onLayout}>
-                        {children}
-                    </View>
-                ) : (
-                    <Pressable onPress={onCustomClick}>
-                        <View {...props} onLayout={onLayout}>
-                            {children}
+                    containerStyle ? (
+                        // Same fill layer as the press area below, so the native
+                        // container's direct child always matches its size.
+                        <View style={styles.fill} collapsable={false}>
+                            {content}
                         </View>
+                    ) : (
+                        content
+                    )
+                ) : (
+                    <Pressable
+                        onPress={onCustomClick}
+                        // The native container re-lays out its direct child to its own
+                        // size on Android, so that child must fill the container. With
+                        // containerStyle the container can be larger than the content;
+                        // filling it also lets the content view resolve flex and
+                        // percentage sizes against the container.
+                        style={containerStyle ? styles.fill : undefined}
+                    >
+                        {content}
                     </Pressable>
                 )}
             </NativeAdViewComponent>
         </AdropNativeContext.Provider>
     )
 }
+
+const styles = StyleSheet.create({
+    fill: { flexGrow: 1 },
+})
 
 export default AdropNativeAdView

@@ -1,4 +1,4 @@
-package io.adrop.banner
+package io.adrop.layout
 
 import android.view.View
 
@@ -24,10 +24,10 @@ import android.view.View
  * ViewGroup constructors call requestLayout() before subclass fields are assigned.
  *
  * Listeners are used instead of overriding onAttachedToWindow, onDetachedFromWindow
- * or onSizeChanged because the published core AdropBanner may declare such methods
- * final after minification even though its source does not; an override then
- * compiles (Kotlin reads the source-level metadata) but fails to load at runtime.
- * Owners should override requestLayout() only.
+ * or onSizeChanged because published core classes (AdropBanner, AdropMediaView) may
+ * declare such methods final after minification even though their source does not;
+ * an override then compiles (Kotlin reads the source-level metadata) but fails to
+ * load at runtime. Owners should override requestLayout() only.
  *
  * Do NOT call viewTreeObserver.dispatchOnGlobalLayout() from here. ViewTreeObserver
  * is shared by the whole window, so the dispatch synchronously runs every global

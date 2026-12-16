@@ -236,4 +236,19 @@
   XCTAssertEqual([self bannersInWrapper:wrapper].count, 0u);
 }
 
+#pragma mark - Banner event module setup
+
+/// The wrapper looks BannerEventEmitter up on the main thread while the JS thread may be creating
+/// it. With main-queue setup the TurboModule manager makes the creating thread wait on the main
+/// queue, while the main thread waits for that creation to finish — the screen freezes on mount.
+- (void)testBannerEventEmitterDoesNotRequireMainQueueSetup
+{
+  Class emitterClass = NSClassFromString(@"BannerEventEmitter");
+  XCTAssertNotNil(emitterClass, @"BannerEventEmitter not found in the ObjC runtime");
+  XCTAssertTrue([emitterClass respondsToSelector:@selector(requiresMainQueueSetup)]);
+  XCTAssertFalse([emitterClass requiresMainQueueSetup],
+                 @"BannerEventEmitter must not require main-queue setup: the banner wrapper "
+                 @"resolves it on the main thread");
+}
+
 @end

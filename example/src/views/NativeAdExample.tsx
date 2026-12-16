@@ -23,10 +23,19 @@ import {
 import { descriptionOf } from '../utils/Utils'
 import type { AdropNativeAdListener } from 'adrop-ads-react-native'
 
+// How the card is sized inside a fixed-height parent:
+// - wrap: `style` only, the card wraps its content (default behavior)
+// - fill: `containerStyle={{ flex: 1 }}` + `style={{ flex: 1 }}`, the card fills the parent
+// - half: `containerStyle={{ flex: 1 }}` + `style={{ height: '50%' }}`
+const layoutModes = ['wrap', 'fill', 'half'] as const
+type LayoutMode = (typeof layoutModes)[number]
+const fixedParentHeight = 1200
+
 const NativeAdExample: React.FC = () => {
     const [nativeAd, setNativeAd] = useState<AdropNativeAd>()
     const [isLoaded, setIsLoaded] = useState(false)
     const [errorCode, setErrorCode] = useState('')
+    const [layoutMode, setLayoutMode] = useState<LayoutMode>('wrap')
 
     const disabledReset = !errorCode
 
@@ -123,6 +132,14 @@ const NativeAdExample: React.FC = () => {
         initialize(testUnitId)
     }
 
+    const nextLayoutMode = () =>
+        setLayoutMode(
+            (mode) =>
+                layoutModes[
+                    (layoutModes.indexOf(mode) + 1) % layoutModes.length
+                ]!
+        )
+
     // Native ad view component
     const adView = useMemo(() => {
         if (!isLoaded) return null
@@ -131,10 +148,19 @@ const NativeAdExample: React.FC = () => {
             // AdropNativeAdView container for native ad components
             <AdropNativeAdView
                 nativeAd={nativeAd}
-                style={{
-                    ...styles.adContainer,
-                    width: Dimensions.get('window').width,
-                }}
+                // containerStyle sizes the card from its parent; style styles its content
+                containerStyle={layoutMode === 'wrap' ? undefined : styles.fill}
+                style={[
+                    styles.adContainer,
+                    { width: Dimensions.get('window').width },
+                    layoutMode === 'fill' && styles.fill,
+                    layoutMode === 'half' && styles.halfHeight,
+                ]}
+                onLayout={(event) =>
+                    console.log(
+                        `nativeAd layout (${layoutMode}): content height ${event.nativeEvent.layout.height}`
+                    )
+                }
             >
                 <View style={styles.rowContainer}>
                     {/*     Profile logo component */}
@@ -181,7 +207,7 @@ const NativeAdExample: React.FC = () => {
                 )}
             </AdropNativeAdView>
         )
-    }, [isLoaded, nativeAd, openUrl])
+    }, [isLoaded, nativeAd, openUrl, layoutMode])
 
     return (
         <ScrollView>
@@ -196,7 +222,17 @@ const NativeAdExample: React.FC = () => {
                         onPress={resetTestAd}
                     />
                 </View>
-                {adView}
+                <View style={styles.button}>
+                    <Button
+                        title={`card layout: ${layoutMode} (tap to change)`}
+                        onPress={nextLayoutMode}
+                    />
+                </View>
+                {layoutMode === 'wrap' ? (
+                    adView
+                ) : (
+                    <View style={styles.fixedParent}>{adView}</View>
+                )}
                 <Text style={styles.description}>
                     Reset nativeAd, you can be received ad successfully when
                     click load button
@@ -251,6 +287,18 @@ const styles = StyleSheet.create({
     },
     adContainer: {
         paddingHorizontal: 16,
+        backgroundColor: '#eef2ff',
+    },
+    fill: {
+        flex: 1,
+    },
+    halfHeight: {
+        height: '50%',
+    },
+    fixedParent: {
+        height: fixedParentHeight,
+        borderWidth: 1,
+        borderColor: '#999',
     },
     adStyle: {
         width: '100%',

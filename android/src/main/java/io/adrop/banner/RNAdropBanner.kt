@@ -2,6 +2,7 @@ package io.adrop.banner
 
 import android.content.Context
 import io.adrop.ads.banner.AdropBanner
+import io.adrop.layout.NativeChildLayoutSync
 
 /**
  * AdropBanner hosted by React Native. Backfill ad views, network-internal layout

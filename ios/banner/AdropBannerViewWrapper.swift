@@ -7,6 +7,9 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
     // Optional so the layout behaviour can be unit-tested without standing up an RCTBridge.
     // sendEvent already tolerates a missing emitter, so a nil bridge only means "no JS events".
     private var bridge: RCTBridge?
+    // Cached weakly so each event skips the module registry lookup (and, under Bridgeless, the
+    // RCTBridgeProxy shim) on the main thread; re-resolved if the module is released.
+    private weak var eventEmitter: BannerEventEmitter?
     private var banner: AdropBanner?
     private var unitId = ""
     private var contextId = ""
@@ -121,9 +124,17 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
         self.banner?.pause()
     }
 
+    private func resolveEventEmitter() -> BannerEventEmitter? {
+        if let eventEmitter = eventEmitter {
+            return eventEmitter
+        }
+        eventEmitter = bridge?.module(for: BannerEventEmitter.self) as? BannerEventEmitter
+        return eventEmitter
+    }
+
     private func sendEvent(ad: AdropBanner, method: String, errorCode: String? = nil, adValue: AdropAdValue? = nil) {
 
-        if let eventEmitter = bridge?.module(for: BannerEventEmitter.self) as? BannerEventEmitter {
+        if let eventEmitter = resolveEventEmitter() {
             let tag = self.reactTag ?? 0
             var body: [String: Any] = [
                 "method": method,
@@ -148,8 +159,12 @@ class AdropBannerViewWrapper: RCTView, AdropBannerDelegate {
 
 @objc(BannerEventEmitter)
 class BannerEventEmitter: RCTEventEmitter {
+    // Must stay false. The wrapper looks this module up on the main thread (didSetProps → sendEvent)
+    // while the JS thread may be creating it for NativeEventEmitter. With main-queue setup the JS
+    // thread waits on the main queue while the main thread waits for the JS thread to finish
+    // creating the module, so the screen freezes. Nothing here touches UIKit at init.
     override class func requiresMainQueueSetup() -> Bool {
-        return true
+        return false
     }
     override func supportedEvents() -> [String]! {
         return [AdropChannel.invokeBannerChannel]

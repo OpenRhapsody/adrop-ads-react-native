@@ -1,5 +1,6 @@
 import AdropMediaView from './AdropMediaView'
 import AdropNativeAdView from './AdropNativeAdView'
+export type { AdropNativeAdViewContainerStyle } from './AdropNativeAdView'
 
 import AdropIconView from './AdropIconView'
 import AdropAdvertiserView from './AdropAdvertiserView'

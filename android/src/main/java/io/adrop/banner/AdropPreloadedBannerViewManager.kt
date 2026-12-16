@@ -8,6 +8,7 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
+import io.adrop.layout.NativeChildLayoutSync
 
 /**
  * Host for a banner pre-loaded by `AdropBanner.loads()`. RN lays out only the

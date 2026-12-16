@@ -37,6 +37,14 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
      * itself and triggers a cascade of IllegalViewOperationException).
      */
     private val rnChildren = mutableListOf<View>()
+    // Kept out of pendingRunnables: triggerAdMobViewabilityCheck() clears that list on
+    // every backfill refresh, which would cancel this pass. Removed on detach instead.
+    private val mediaChildLayoutRunnable = Runnable {
+        val mv = mediaView
+        if (mv != null && isAttachedToWindow) {
+            forceMediaViewChildLayout(mv, forceAll = false)
+        }
+    }
     private val setNativeAdRunnable = Runnable {
         pendingRequestId?.let { requestId ->
             AdropNativeAdManager.getAd(requestId)?.let { ad ->
@@ -125,10 +133,9 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
             triggerAdMobViewabilityCheck()
         }
 
-        mediaView?.let {
-            postDelayed({
-                forceMediaViewChildLayout(it, forceAll = false)
-            }, 100)
+        if (mediaView != null) {
+            removeCallbacks(mediaChildLayoutRunnable)
+            postDelayed(mediaChildLayoutRunnable, 100)
         }
 
         if (nativeAd.creative.contains("<video") && nativeAd.useCustomClick) {
@@ -279,13 +286,7 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
             val parentHeight = mediaView.height
 
             if (parentWidth > 0 && parentHeight > 0) {
-                val lp = child.layoutParams ?: FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
-                lp.width = FrameLayout.LayoutParams.MATCH_PARENT
-                lp.height = FrameLayout.LayoutParams.MATCH_PARENT
-                child.layoutParams = lp
+                ensureMatchParent(child)
 
                 child.measure(
                     View.MeasureSpec.makeMeasureSpec(parentWidth, View.MeasureSpec.EXACTLY),
@@ -301,13 +302,30 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
                     child.alpha = 1.0f
                 }
 
-                child.requestLayout()
-                child.invalidate()
-
                 if (child is ViewGroup) {
                     forceMediaViewImageViewSize(child)
                 }
             }
+        }
+    }
+
+    /**
+     * Makes the child fill its parent. Assigning layoutParams always calls
+     * requestLayout(), so it is assigned only when the child does not already match.
+     */
+    private fun ensureMatchParent(child: View) {
+        val lp = child.layoutParams
+        if (lp != null &&
+            lp.width == FrameLayout.LayoutParams.MATCH_PARENT &&
+            lp.height == FrameLayout.LayoutParams.MATCH_PARENT
+        ) return
+
+        child.layoutParams = (lp ?: FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )).apply {
+            width = FrameLayout.LayoutParams.MATCH_PARENT
+            height = FrameLayout.LayoutParams.MATCH_PARENT
         }
     }
 
@@ -316,10 +334,7 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
             val child = mv.getChildAt(i)
 
             if (forceAll || child.width == 0 || child.height == 0) {
-                child.layoutParams = FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT,
-                    FrameLayout.LayoutParams.MATCH_PARENT
-                )
+                ensureMatchParent(child)
                 child.measure(
                     View.MeasureSpec.makeMeasureSpec(mv.width, View.MeasureSpec.EXACTLY),
                     View.MeasureSpec.makeMeasureSpec(mv.height, View.MeasureSpec.EXACTLY)
@@ -423,6 +438,7 @@ class RNAdropNativeView(context: Context, attrs: AttributeSet? = null) : LinearL
         super.onDetachedFromWindow()
         clearPendingRunnables()
         removeCallbacks(setNativeAdRunnable)
+        removeCallbacks(mediaChildLayoutRunnable)
 
         pendingRefreshRunnable?.let { removeCallbacks(it) }
         pendingRefreshRunnable = null
